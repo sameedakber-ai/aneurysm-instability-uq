@@ -366,12 +366,17 @@ def run_studies(cfg: Config, pilots: dict[str, Any]) -> dict[str, Any]:
     thr = float(pilots["threshold"])
     re = float(pilots["selection"]["re"])
     n_spin = int(cfg.protocol.spinup_cycles)
-    cyc = []
+    # gate: last spin-up cycle against the first analysed cycle; the brief's
+    # literal pair (the two spin-up cycles) is reported too: the first cycle
+    # holds the start-up ramp (see DECISIONS)
+    cyc, cyc_lit = [], []
     for r in pilots["records"]:
         if r["status"] == "ok" and math.isclose(r["spec"]["re"], re) and r["metrics"]["spi"] <= thr:
             c = r["sac_cycle_tawss_pa"]
-            cyc.append(rel(c[n_spin - 1], c[n_spin - 2]))
+            cyc.append(rel(c[n_spin], c[n_spin - 1]))
+            cyc_lit.append(rel(c[n_spin - 1], c[n_spin - 2]))
     chk["cycle_tawss"] = (max(cyc) if cyc else float("nan"), t.cycle_tawss)
+    out["cycle_tawss_spinup_pair"] = max(cyc_lit) if cyc_lit else None
     mass = [r["mass_imbalance_max"] for r in pilots["records"] if r["status"] == "ok"]
     mass += [r["mass_imbalance_max"] for r in out["runs"].values()]
     chk["mass_balance"] = (max(mass), t.mass_balance)

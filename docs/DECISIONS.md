@@ -144,3 +144,15 @@ selected Re can be reused in E1 and in the E0 studies. Brief step 3 (HR steps
 per cycle 10,000 to 7,500) does not apply: the Courant limit, not the step
 cap, sets the HR step. Further steps, if needed, are added below with the
 measured run times.
+
+## E0 gate definitions
+
+- **Cycle-to-cycle check.** The brief compares the sac TAWSS of the last two
+  spin-up cycles. With 2 spin-up cycles these are cycles 1 and 2, and cycle 1
+  holds the 0.1 s start-up ramp. On the first finished stable pilot (AR 1.0,
+  SR 1.4, NR 0.8, theta 15 degrees, Re_mean 250) the change was 6% from cycle 1
+  to 2 and below 1e-5 from cycle 2 to 3. The gate therefore compares the last
+  spin-up cycle with the first analysed cycle, which tests whether the spin-up
+  was long enough. This definition was changed after seeing that pilot; the
+  value for the brief's pair is reported next to the gate
+  (`cycle_tawss_spinup_pair` in `data/processed/e0/studies.json`).
