@@ -29,7 +29,7 @@ from aiuq.config import Config
 
 log = logging.getLogger(__name__)
 
-BACKEND_VERSION = 1  # bump when the run protocol or the stored series change
+BACKEND_VERSION = 2  # bump when the run protocol or the stored series change
 ROOT = Path(__file__).resolve().parents[3]
 DYNCODE = ROOT / "cases" / "_build" / "dynamicCode"
 DIVERGED_SPEED = 50.0  # probe speed above this multiple of U_mean counts as divergence
@@ -46,7 +46,7 @@ def cache_key(cfg: Config, spec: RunSpec) -> str:
         "context": ctx,
         "mesh": {
             "level": cfg.mesh.levels[level].to_dict(),
-            "refine": [cfg.mesh.refine_radius_D, cfg.mesh.refine_ramp_D],
+            "options": {k: v for k, v in cfg.mesh.to_dict().items() if k != "levels"},
         },
         "geometry": cfg.geometry.to_dict(),
         "fluid": cfg.fluid.to_dict(),

@@ -50,19 +50,26 @@ waveform:
 reynolds:
   candidates: [250.0, 400.0, 550.0]   # Re_mean = rho U_mean D / mu
   frozen: null                         # set by the E0 selection rule, then frozen
+  threshold: null                      # instability flag: sac SPI above this (E0 rule, frozen)
 
 mesh:
-  # Cell sizes are fractions of D. Sizes grow from h_sac near the sac and neck to
-  # h_far in the straight sections; walls get a quad boundary layer.
+  # Generator sizes, fractions of D. gmsh meshes with these sizes, then every
+  # cell is split (triangle -> 3 quads, quad -> 4), so final cells are about
+  # half as large and every boundary-layer layer becomes two. h_mid: uniform
+  # size over the middle block (bend, neck, sac); h_straight: streamwise size
+  # at the start of the straight blocks; walls get a quad boundary layer.
+  # hr_coarse, hr, hr_fine: refinement ratio 1.3 in every size (mesh study).
   levels:
-    nr:        {h_sac: 0.1150, h_far: 0.290, bl_first: 0.0250, bl_ratio: 1.2, bl_layers: 3}
-    hr_coarse: {h_sac: 0.0650, h_far: 0.1625, bl_first: 0.0163, bl_ratio: 1.2, bl_layers: 4}
-    hr:        {h_sac: 0.0500, h_far: 0.125, bl_first: 0.0125, bl_ratio: 1.2, bl_layers: 5}
-    hr_fine:   {h_sac: 0.0385, h_far: 0.0962, bl_first: 0.0096, bl_ratio: 1.2, bl_layers: 6}
-  inlet_block_stretch: 2.0   # streamwise cell size in the inlet block / h_far
-  outlet_block_stretch: 3.0  # streamwise size at the outlet / h_far (grows from h_far)
-  refine_radius_D: 1.0     # distance from the sac and neck over which h grows to h_far / D
-  refine_ramp_D: 3.0       # distance over which the size ramps to h_far / D
+    nr:        {h_mid: 0.440, h_straight: 0.940, bl_first: 0.0780, bl_ratio: 1.2, bl_layers: 2}
+    hr_coarse: {h_mid: 0.2366, h_straight: 0.507, bl_first: 0.0423, bl_ratio: 1.2, bl_layers: 3}
+    hr:        {h_mid: 0.182, h_straight: 0.390, bl_first: 0.0325, bl_ratio: 1.2, bl_layers: 3}
+    hr_fine:   {h_mid: 0.140, h_straight: 0.300, bl_first: 0.0250, bl_ratio: 1.2, bl_layers: 3}
+  inlet_block_stretch: 1.0   # streamwise cell size far upstream in the inlet block / h_straight
+  outlet_block_stretch: 3.0  # streamwise size at the outlet / h_straight (grows from h_mid)
+  algorithm: 5               # gmsh 2D algorithm of the middle block (5: Delaunay)
+  recombine: false           # no blossom recombination: Delaunay triangles, then split
+  subdivide: true            # split every cell after meshing (triangle -> 3 quads, quad -> 4)
+  optimize: Relocate2D       # gmsh 2D node relocation on the middle block ("" for none)
 
 strategies:
   # numerics x resolution; the cross cases combine one strategy's numerics with
@@ -126,7 +133,7 @@ verification:
     - [2.2, 2.6, 1.2, 75.0]
     - [1.6, 2.0, 1.0, 45.0]
     - [2.4, 1.6, 0.7, 30.0]
-  instability_threshold_rule: "midpoint of the largest log-gap in pilot SPI at the selected Re"
+  instability_threshold_rule: "geometric midpoint of the largest gap in log10 SPI over all pilot runs, at least 1e-3"
   dt_study_factor: 2.0     # second time step = first / factor (steps and Courant)
   outlet_length_alt_D: 20.0
 
@@ -174,6 +181,16 @@ designs:
     sd_rel: 0.05           # sd of AR, SR, NR perturbation, fraction of the value (assumption)
     sd_theta_deg: 3.0      # assumption
     n_fresh: 2
+
+surrogates:
+  # per metric: fit log(y + floor) (positive metrics) or y; floors avoid log(0)
+  metrics:
+    tawss:   {log: true,  floor: 0.0}
+    osi:     {log: false, floor: 0.0}
+    lsa:     {log: false, floor: 0.0}
+    max_wss: {log: true,  floor: 0.0}
+    spi:     {log: true,  floor: 1.0e-6}
+    fke:     {log: true,  floor: 1.0e-8}
 
 gp:
   nu: 2.5

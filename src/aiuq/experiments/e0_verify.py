@@ -31,7 +31,7 @@ from aiuq.cfd.case import SimulationError, bash, render_case, template_files
 from aiuq.cfd.strategies import RunSpec, strategy_settings
 from aiuq.config import Config
 from aiuq.experiments.common import ROOT, cache, paths, read_json, write_json
-from aiuq.geometry.mesh import half_distribution, mesh_settings
+from aiuq.geometry.mesh import cross_distribution, mesh_settings
 from aiuq.runner import run_specs
 
 log = logging.getLogger(__name__)
@@ -46,7 +46,17 @@ def channel_context(cfg: Config, numerics: str, resolution: str) -> dict[str, An
     D = cfg.geometry.D
     level = cfg.strategies.resolution[resolution].mesh
     ms = mesh_settings(cfg, level)
-    n_half, r = half_distribution(0.5 * D, ms["bl_first"], ms["bl_ratio"])
+    cd = cross_distribution(ms, D)
+    # the CFD mesh splits every generator cell in two across the vessel: 2 n cells
+    # per section with per-cell growth sqrt(ratio)
+    sections = [
+        (cd["t_bl"], 2 * cd["n_bl"], math.sqrt(cd["r_bl"]) ** (2 * cd["n_bl"] - 1)),
+        (0.5 * D - cd["t_bl"], 2 * cd["n_core"], math.sqrt(cd["q_core"]) ** (2 * cd["n_core"] - 1)),
+    ]
+    grading = [(f / D, n, e) for f, n, e in sections] + [
+        (f / D, n, 1.0 / e) for f, n, e in reversed(sections)
+    ]
+    n_y = sum(n for _, n, _ in grading)
     T = float(cfg.waveform.period)
     spec = RunSpec((1.0, 1.0, 1.0, 0.0), WOMERSLEY_RE, numerics, resolution)
     st = strategy_settings(cfg, spec)
@@ -62,8 +72,8 @@ def channel_context(cfg: Config, numerics: str, resolution: str) -> dict[str, An
         "length": v.length_D * D,
         "depth": cfg.geometry.depth,
         "n_x": int(v.n_cells_x),
-        "n_half": n_half,
-        "expansion": r ** (n_half - 1),
+        "n_y": n_y,
+        "grading_y": grading,
         "end_time": v.cycles * T,
         "delta_t": T / steps,
         "write_interval": T / v.n_profile_samples,
@@ -170,7 +180,7 @@ def analyse_channel(cfg: Config, run_dir: Path, ctx: dict[str, Any]) -> dict[str
         "wss_exact": wom.synthesize(
             wom.wall_shear_harmonics(q, h, omega, cfg.nu, cfg.fluid.mu), tt, omega
         ).tolist(),
-        "n_cells_y": 2 * ctx["n_half"],
+        "n_cells_y": ctx["n_y"],
     }
 
 
@@ -311,3 +321,61 @@ def study_specs(cfg: Config, base: RunSpec) -> dict[str, RunSpec]:
 
 def rel(a: float, b: float) -> float:
     return float(abs(a - b) / abs(b)) if b else float("inf")
+
+
+def study_base(cfg: Config, pilots: dict[str, Any]) -> RunSpec:
+    """Pre-registered: the pilot with the highest SPI at the selected Re (an
+    unstable pilot whenever one exists)."""
+    re = float(pilots["selection"]["re"])
+    rs = [
+        r
+        for r in pilots["records"]
+        if r["status"] == "ok" and math.isclose(r["spec"]["re"], re) and "fallback_of" not in r
+    ]
+    best = max(rs, key=lambda r: r["metrics"]["spi"])
+    return RunSpec(tuple(best["spec"]["shape"]), re)
+
+
+def run_studies(cfg: Config, pilots: dict[str, Any]) -> dict[str, Any]:
+    """Mesh, time-step and outlet-length studies, cycle convergence and mass balance."""
+    t = cfg.targets.e0
+    p = paths(cfg)
+    base = study_base(cfg, pilots)
+    sp = study_specs(cfg, base)
+    recs = dict(zip(sp, run_specs(cfg, list(sp.values()), cache(cfg), p["runs"]), strict=True))
+    out: dict[str, Any] = {"base": base.key_dict(), "runs": {k: _brief(r) for k, r in recs.items()}}
+    ok = all(r["status"] == "ok" for r in recs.values())
+    if not ok:
+        out["error"] = "a study run failed"
+        return out
+    m = {k: r["metrics"] for k, r in recs.items()}
+    med, fine, crs = m["mesh_medium"], m["mesh_fine"], m["mesh_coarse"]
+    chk = {
+        "mesh_tawss": (rel(med["tawss"], fine["tawss"]), t.mesh_tawss),
+        "mesh_spi": (rel(med["spi"], fine["spi"]), t.mesh_spi),
+        "mesh_frequency": (rel(med["f_dominant"], fine["f_dominant"]), t.mesh_frequency),
+        "dt_tawss": (rel(med["tawss"], m["dt_half"]["tawss"]), t.dt_tawss),
+        "dt_spi": (rel(med["spi"], m["dt_half"]["spi"]), t.dt_spi),
+        "outlet_length": (
+            max(rel(med[k], m["outlet_long"][k]) for k in ("tawss", "osi", "max_wss")),
+            t.outlet_length,
+        ),
+    }
+    out["coarse_to_medium"] = {k: rel(crs[k], med[k]) for k in ("tawss", "spi", "f_dominant")}
+    # cycle-to-cycle: last two spin-up cycles on stable pilots at the selected Re
+    thr = float(pilots["threshold"])
+    re = float(pilots["selection"]["re"])
+    n_spin = int(cfg.protocol.spinup_cycles)
+    cyc = []
+    for r in pilots["records"]:
+        if r["status"] == "ok" and math.isclose(r["spec"]["re"], re) and r["metrics"]["spi"] <= thr:
+            c = r["sac_cycle_tawss_pa"]
+            cyc.append(rel(c[n_spin - 1], c[n_spin - 2]))
+    chk["cycle_tawss"] = (max(cyc) if cyc else float("nan"), t.cycle_tawss)
+    mass = [r["mass_imbalance_max"] for r in pilots["records"] if r["status"] == "ok"]
+    mass += [r["mass_imbalance_max"] for r in out["runs"].values()]
+    chk["mass_balance"] = (max(mass), t.mass_balance)
+    out["checks"] = {
+        k: {"value": v, "target": tgt, "pass": bool(v < tgt)} for k, (v, tgt) in chk.items()
+    }
+    return out

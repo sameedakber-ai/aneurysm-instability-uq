@@ -23,8 +23,8 @@ vertices
 // wall-normal cells graded towards both walls: two halves, each geometric
 blocks
 (
-    hex (0 1 2 3 4 5 6 7) ({{ n_x }} {{ 2 * n_half }} 1)
-    simpleGrading (1 ((0.5 {{ n_half }} {{ "%.10g" % expansion }}) (0.5 {{ n_half }} {{ "%.10g" % (1.0 / expansion) }})) 1)
+    hex (0 1 2 3 4 5 6 7) ({{ n_x }} {{ n_y }} 1)
+    simpleGrading (1 ({% for f, n, e in grading_y %}({{ "%.10g" % f }} {{ n }} {{ "%.10g" % e }}) {% endfor %}) 1)
 );
 
 boundary
