@@ -375,6 +375,10 @@ def build_summary(cfg: Config) -> dict[str, Any]:
         for k, nm in names.items():
             c = studies["checks"][k]
             gates[nm] = _gate(c["value"], c["target"])
+        if "cycle_tawss_spinup_pair" in studies:
+            gates["E0 cycle-to-cycle sac TAWSS (stable pilots)"]["spinup_pair"] = studies[
+                "cycle_tawss_spinup_pair"
+            ]
     if e2 is not None:
         g = t.e2
         gates["E2 holdout R2 TAWSS"] = _gate(e2["metrics"]["tawss"]["holdout_r2"], g.r2_tawss, "ge")
