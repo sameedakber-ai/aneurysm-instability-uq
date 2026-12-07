@@ -9,7 +9,7 @@ build/
 dist/
 
 # Raw OpenFOAM runs (large); processed series and metrics live in data/processed/
-runs/
+/runs/
 cases/_build/
 
 # Local scratch
