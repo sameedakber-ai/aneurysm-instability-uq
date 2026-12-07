@@ -24,3 +24,6 @@ BRIEF.md
 
 # Local agent instructions (kept out of the repository)
 CLAUDE.md
+
+# Run logs
+results/logs*

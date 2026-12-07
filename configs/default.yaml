@@ -1,0 +1,191 @@
+# Every number used by the pipeline lives here. SI units unless a key says otherwise.
+# Idealized 2D models only; nothing here describes a patient.
+
+seed: 20261207
+
+compute:
+  n_workers: 2            # concurrent serial OpenFOAM runs (compute courtesy)
+  retries: 0              # a failed run is recorded, not retried (instability is a result)
+  timeout_s: 14400        # per run
+
+openfoam:
+  bashrc: /opt/openfoam12/etc/bashrc
+  expected_version: "12"
+
+paths:
+  runs: runs                                # raw case directories (not committed)
+  processed: data/processed                 # parsed series and metrics (committed)
+  results: results
+
+fluid:
+  rho: 1050.0             # kg/m^3
+  mu: 3.5e-3              # Pa s, Newtonian
+
+geometry:
+  D: 4.0e-3               # parent vessel width, m
+  bend_radius_D: 2.0      # centreline radius of the bend / D
+  inlet_length_D: 10.0    # straight inlet length before the bend / D
+  outlet_length_D: 15.0   # straight outlet length after the bend / D
+  depth: 4.0e-4           # one-cell extrusion thickness (2D, empty front and back), m
+  block_in_D: 2.0        # structured inlet block ends this far before the bend start / D
+  block_out_D: 3.0       # structured outlet block starts this far after the bend end / D
+  parent_ref_D: [7.0, 3.0]   # upstream reference wall segment, distance before the bend start / D
+  min_neck_wedge_deg: 15.0   # validity: minimum solid wedge angle at the neck corners
+  n_sac_points: 241       # points on the sac contour (polyline)
+  n_arc_points_per_rad: 60  # points per radian on wall arcs
+  params:                 # shape box
+    - {name: AR, low: 0.8, high: 2.5}      # sac depth / neck width
+    - {name: SR, low: 1.0, high: 3.0}      # maximum sac width / D
+    - {name: NR, low: 0.6, high: 1.5}      # neck width / D
+    - {name: theta, low: 0.0, high: 90.0}  # bend angle, degrees
+
+waveform:
+  # Representative, not patient-specific: built for this project from a baseline,
+  # a systolic peak and a dicrotic wave, truncated to 8 harmonics.
+  # Q(t) / Q_mean = 1 + sum_n a_n cos(2 pi n t / T) + b_n sin(2 pi n t / T)
+  period: 1.0
+  a: [0.1292, -0.1002, -0.3121, -0.1342, 0.0536, 0.0434, 0.0237, 0.0011]
+  b: [0.4626, 0.2771, 0.1085, -0.1939, -0.0909, -0.0142, 0.0116, 0.0152]
+
+reynolds:
+  candidates: [250.0, 400.0, 550.0]   # Re_mean = rho U_mean D / mu
+  frozen: null                         # set by the E0 selection rule, then frozen
+
+mesh:
+  # Cell sizes are fractions of D. Sizes grow from h_sac near the sac and neck to
+  # h_far in the straight sections; walls get a quad boundary layer.
+  levels:
+    nr:        {h_sac: 0.1150, h_far: 0.290, bl_first: 0.0250, bl_ratio: 1.2, bl_layers: 3}
+    hr_coarse: {h_sac: 0.0650, h_far: 0.1625, bl_first: 0.0163, bl_ratio: 1.2, bl_layers: 4}
+    hr:        {h_sac: 0.0500, h_far: 0.125, bl_first: 0.0125, bl_ratio: 1.2, bl_layers: 5}
+    hr_fine:   {h_sac: 0.0385, h_far: 0.0962, bl_first: 0.0096, bl_ratio: 1.2, bl_layers: 6}
+  inlet_block_stretch: 2.0   # streamwise cell size in the inlet block / h_far
+  outlet_block_stretch: 3.0  # streamwise size at the outlet / h_far (grows from h_far)
+  refine_radius_D: 1.0     # distance from the sac and neck over which h grows to h_far / D
+  refine_ramp_D: 3.0       # distance over which the size ramps to h_far / D
+
+strategies:
+  # numerics x resolution; the cross cases combine one strategy's numerics with
+  # the other's mesh and time step.
+  numerics:
+    low_dissipation:
+      div_U: "Gauss linear"
+      fallback_div_U: "Gauss LUST grad(U)"
+      ddt: backward
+    dissipative:
+      div_U: "bounded Gauss upwind"
+      ddt: Euler
+  resolution:
+    fine:
+      mesh: hr
+      steps_per_cycle: 10000   # minimum; the time step also obeys max_courant
+      max_courant: 0.5
+    coarse:
+      mesh: nr
+      steps_per_cycle: 1000
+      max_courant: null        # fixed step, Courant not limited (typical practice)
+  piso:
+    n_correctors: 2
+    n_non_orth: 0
+    p_tolerance: 1.0e-6
+    p_rel_tol: 0.05          # first pressure corrector
+    p_final_rel_tol: 0.002   # final corrector stops at max(p_tolerance, this x initial)
+    U_tolerance: 1.0e-8
+
+protocol:
+  spinup_cycles: 2
+  analysed_cycles: 3
+  ramp_time: 0.1          # s, smooth inflow start from rest (first spin-up cycle only)
+
+probes:
+  # Sac probes on a grid in the sac frame: depth fractions z/h and lateral
+  # fractions of the local half-width at that depth.
+  depth_fractions: [0.15, 0.32, 0.50, 0.68, 0.85]
+  lateral_fractions: [-0.6, -0.3, 0.0, 0.3, 0.6]
+  sample_rate: 2000.0      # Hz, uniform resampling of probe series
+
+metrics:
+  lsa_threshold: 0.10      # LSA: TAWSS below this fraction of parent TAWSS
+  spi_cutoff_hz: 25.0      # Khan et al. 2017
+  spi_signal: magnitude    # velocity magnitude at each probe
+
+verification:
+  womersley:
+    n_cells_y: 40          # cross-channel cells (graded towards walls)
+    grading: 4.0           # wall-to-centre cell size ratio
+    n_cells_x: 4
+    length_D: 1.0
+    cycles: 4
+    steps_per_cycle: 10000
+    n_profile_samples: 20  # phases per cycle compared
+  synthetic_spi:
+    duration_s: 3.0
+    sample_rate: 2000.0
+  pilots:                  # 4 pilot shapes spanning the box (AR, SR, NR, theta)
+    - [1.0, 1.4, 0.8, 15.0]
+    - [2.2, 2.6, 1.2, 75.0]
+    - [1.6, 2.0, 1.0, 45.0]
+    - [2.4, 1.6, 0.7, 30.0]
+  instability_threshold_rule: "midpoint of the largest log-gap in pilot SPI at the selected Re"
+  dt_study_factor: 2.0     # second time step = first / factor (steps and Courant)
+  outlet_length_alt_D: 20.0
+
+targets:
+  frozen: false
+  e0:
+    womersley_velocity_l2: 0.02
+    womersley_wss_amplitude: 0.03
+    womersley_wss_phase_deg: 3.0
+    spi_synthetic_error: 0.01
+    mesh_tawss: 0.03
+    mesh_spi: 0.15
+    mesh_frequency: 0.05
+    dt_tawss: 0.03
+    dt_spi: 0.15
+    cycle_tawss: 0.01
+    mass_balance: 0.001
+    outlet_length: 0.01
+  e1:
+    h1_fraction: 0.75
+    h2_tawss_rel: 0.10
+    h2_fraction: 0.75
+  e2:
+    r2_tawss: 0.90
+    r2_osi: 0.80
+    r2_lsa: 0.80
+    coverage_low: 0.70
+    coverage_high: 1.00
+    coverage_level: 0.90
+  e3:
+    inside_95_min: 10
+
+designs:
+  e1:
+    n_shapes: 8
+    min_unstable: 3
+    n_candidates: 20000
+  e2:
+    n_train: 40
+    n_holdout: 10
+    n_lhs_restarts: 200
+  e3:
+    n_base: 6
+    n_samples: 2000
+    sd_rel: 0.05           # sd of AR, SR, NR perturbation, fraction of the value (assumption)
+    sd_theta_deg: 3.0      # assumption
+    n_fresh: 2
+
+gp:
+  nu: 2.5
+  n_restarts: 8
+  length_scale_bounds: [0.05, 50.0]
+  constant_bounds: [0.01, 100.0]
+  noise_level_bounds: [1.0e-8, 0.5]
+
+sobol:
+  n_base: 4096
+  n_bootstrap: 500
+
+information:
+  k: 4
+  n_permutations: 500
