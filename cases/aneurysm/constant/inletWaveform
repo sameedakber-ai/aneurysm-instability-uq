@@ -1,0 +1,21 @@
+/*--------------------------------*- C++ -*----------------------------------*\\
+  Idealized 2D aneurysm case, OpenFOAM 12. Rendered from a Jinja2 template.
+\\*---------------------------------------------------------------------------*/
+// Read at run time by the coded inlet condition in 0/U (fully developed 2D
+// Womersley profile of the flow-rate waveform). Changing these values does not
+// change the compiled code.
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      inletWaveform;
+}
+
+nu              {{ "%.10g" % nu }};
+period          {{ "%.10g" % period }};
+Umean           {{ "%.10g" % u_mean }};
+tRamp           {{ "%.10g" % t_ramp }};
+a               ({% for v in wave_a %}{{ "%.10g" % v }} {% endfor %});
+b               ({% for v in wave_b %}{{ "%.10g" % v }} {% endfor %});
+p0              ({{ "%.12g" % inlet_p0[0] }} {{ "%.12g" % inlet_p0[1] }} 0);
+p1              ({{ "%.12g" % inlet_p1[0] }} {{ "%.12g" % inlet_p1[1] }} 0);

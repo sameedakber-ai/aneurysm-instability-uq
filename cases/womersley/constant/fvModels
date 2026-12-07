@@ -1,0 +1,37 @@
+/*--------------------------------*- C++ -*----------------------------------*\\
+  Planar Womersley channel (E0 verification), OpenFOAM 12. Rendered from a Jinja2 template.
+\\*---------------------------------------------------------------------------*/
+// Uniform driving force per unit mass G(t) = -(1/rho) dp/dx of the analytical
+// solution, tabulated over one period and repeated.
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      fvModels;
+}
+
+momentumSource
+{
+    type            semiImplicitSource;
+    select          all;
+    volumeMode      specific;
+    sources
+    {
+        U
+        {
+            explicit
+            {
+                type                table;
+                outOfBounds         repeat;
+                interpolationScheme linear;
+                values
+                (
+{% for t, g in force_table %}
+                    ({{ "%.10g" % t }} ({{ "%.12g" % g }} 0 0))
+{% endfor %}
+                );
+            }
+            implicit    0;
+        }
+    }
+}

@@ -1,0 +1,54 @@
+/*--------------------------------*- C++ -*----------------------------------*\\
+  Planar Womersley channel (E0 verification), OpenFOAM 12. Rendered from a Jinja2 template.
+\\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+solver          incompressibleFluid;
+
+startFrom       startTime;
+startTime       0;
+stopAt          endTime;
+endTime         {{ "%.12g" % end_time }};
+deltaT          {{ "%.10g" % delta_t }};
+adjustTimeStep  no;
+
+writeControl    runTime;
+writeInterval   {{ "%.12g" % write_interval }};
+purgeWrite      0;
+writeFormat     ascii;
+writePrecision  12;
+writeCompression off;
+timeFormat      general;
+timePrecision   12;
+runTimeModifiable false;
+
+functions
+{
+    wallShearStress
+    {
+        type            wallShearStress;
+        libs            ("libfieldFunctionObjects.so");
+        patches         (walls);
+        executeControl  timeStep;
+        writeControl    writeTime;
+    }
+
+    bottomWss
+    {
+        type            surfaceFieldValue;
+        libs            ("libfieldFunctionObjects.so");
+        writeControl    timeStep;
+        writeInterval   1;
+        log             false;
+        writeFields     false;
+        select          patch;
+        patch           walls;
+        operation       areaAverage;
+        fields          (wallShearStress);
+    }
+}

@@ -1,0 +1,110 @@
+/*--------------------------------*- C++ -*----------------------------------*\\
+  Idealized 2D aneurysm case, OpenFOAM 12. Rendered from a Jinja2 template.
+\\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       volVectorField;
+    object      U;
+}
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform (0 0 0);
+
+boundaryField
+{
+    // Fully developed planar Womersley profile for the flow-rate waveform
+    // Q(t) = Q_mean (1 + sum_n a_n cos(n w t) + b_n sin(n w t)), channel width
+    // |p1 - p0|. Coefficients are read from constant/inletWaveform, so the
+    // compiled code is identical for every case.
+    inlet
+    {
+        type            codedFixedValue;
+        value           uniform (0 0 0);
+        name            womersleyInlet;
+
+        codeInclude
+        #{
+            #include <complex>
+            #include "IFstream.H"
+        #};
+
+        code
+        #{
+            typedef std::complex<double> cplx;
+            // coefficients are read once per process
+            static bool loaded = false;
+            static scalar nu, period, Um;
+            static scalarList a, b;
+            static vector p0, p1;
+            static scalar tRamp;
+            if (!loaded)
+            {
+                const dictionary d
+                (
+                    IFstream(this->db().time().constant()/"inletWaveform")()
+                );
+                nu = d.lookup<scalar>("nu");
+                period = d.lookup<scalar>("period");
+                Um = d.lookup<scalar>("Umean");
+                a = scalarList(d.lookup("a"));
+                b = scalarList(d.lookup("b"));
+                p0 = d.lookup<vector>("p0");
+                p1 = d.lookup<vector>("p1");
+                tRamp = d.lookup<scalar>("tRamp");
+                loaded = true;
+            }
+
+            const scalar t = this->db().time().value();
+            const scalar w = 2*constant::mathematical::pi/period;
+            const scalar L = mag(p1 - p0);
+            const scalar h = 0.5*L;
+            const vector e = (p1 - p0)/L;
+            const scalar Qm = Um*L;
+            const vectorField& Cf = this->patch().Cf();
+            const vectorField n(-this->patch().nf());
+            vectorField Uf(Cf.size(), Zero);
+
+            forAll(Cf, i)
+            {
+                const scalar y = ((Cf[i] - p0) & e) - h;
+                // mean flow: plane Poiseuille
+                scalar u = Qm*0.75/h*(1.0 - sqr(y/h));
+                forAll(a, k)
+                {
+                    const scalar wn = (k + 1)*w;
+                    const cplx kk = std::sqrt(cplx(0.0, wn/nu));
+                    const cplx Qn = Qm*cplx(a[k], -b[k]);
+                    const cplx shape =
+                        (1.0 - std::cosh(kk*y)/std::cosh(kk*h))
+                       /(2.0*h - 2.0*std::tanh(kk*h)/kk);
+                    const cplx phase = std::exp(cplx(0.0, wn*t));
+                    u += std::real(Qn*shape*phase);
+                }
+                Uf[i] = u*n[i];
+            }
+            // smooth start from rest during the first spin-up cycle
+            const scalar ramp =
+                t < tRamp ? 0.5*(1.0 - cos(constant::mathematical::pi*t/tRamp)) : 1.0;
+            operator==(ramp*Uf);
+        #};
+    }
+
+    outlet
+    {
+        type            inletOutlet;
+        inletValue      uniform (0 0 0);
+        value           uniform (0 0 0);
+    }
+
+    "(wall|parent_ref|sac)"
+    {
+        type            noSlip;
+    }
+
+    "(front|back)"
+    {
+        type            empty;
+    }
+}

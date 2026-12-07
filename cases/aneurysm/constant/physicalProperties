@@ -1,0 +1,13 @@
+/*--------------------------------*- C++ -*----------------------------------*\\
+  Idealized 2D aneurysm case, OpenFOAM 12. Rendered from a Jinja2 template.
+\\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      physicalProperties;
+}
+
+viscosityModel  constant;
+
+nu              [0 2 -1 0 0 0 0] {{ "%.10g" % nu }};

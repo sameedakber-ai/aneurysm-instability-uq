@@ -1,0 +1,54 @@
+/*--------------------------------*- C++ -*----------------------------------*\\
+  Planar Womersley channel (E0 verification), OpenFOAM 12. Rendered from a Jinja2 template.
+\\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      blockMeshDict;
+}
+
+vertices
+(
+    (0 {{ "%.10g" % -h }} 0)
+    ({{ "%.10g" % length }} {{ "%.10g" % -h }} 0)
+    ({{ "%.10g" % length }} {{ "%.10g" % h }} 0)
+    (0 {{ "%.10g" % h }} 0)
+    (0 {{ "%.10g" % -h }} {{ "%.10g" % depth }})
+    ({{ "%.10g" % length }} {{ "%.10g" % -h }} {{ "%.10g" % depth }})
+    ({{ "%.10g" % length }} {{ "%.10g" % h }} {{ "%.10g" % depth }})
+    (0 {{ "%.10g" % h }} {{ "%.10g" % depth }})
+);
+
+// wall-normal cells graded towards both walls: two halves, each geometric
+blocks
+(
+    hex (0 1 2 3 4 5 6 7) ({{ n_x }} {{ 2 * n_half }} 1)
+    simpleGrading (1 ((0.5 {{ n_half }} {{ "%.10g" % expansion }}) (0.5 {{ n_half }} {{ "%.10g" % (1.0 / expansion) }})) 1)
+);
+
+boundary
+(
+    left
+    {
+        type cyclic;
+        neighbourPatch right;
+        faces ((0 3 7 4));
+    }
+    right
+    {
+        type cyclic;
+        neighbourPatch left;
+        faces ((1 2 6 5));
+    }
+    walls
+    {
+        type wall;
+        faces ((0 1 5 4) (3 7 6 2));
+    }
+    frontAndBack
+    {
+        type empty;
+        faces ((0 1 2 3) (4 5 6 7));
+    }
+);

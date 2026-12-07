@@ -1,0 +1,138 @@
+/*--------------------------------*- C++ -*----------------------------------*\\
+  Idealized 2D aneurysm case, OpenFOAM 12. Rendered from a Jinja2 template.
+\\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    object      controlDict;
+}
+
+solver          incompressibleFluid;
+
+startFrom       latestTime;
+startTime       0;
+stopAt          endTime;
+endTime         {{ "%.12g" % end_time }};
+
+deltaT          {{ "%.10g" % delta_t }};
+adjustTimeStep  {{ adjust_time_step }};
+maxCo           {{ max_courant }};
+maxDeltaT       {{ "%.10g" % delta_t }};
+
+writeControl    {{ write_control }};
+writeInterval   {{ "%.12g" % write_interval }};
+purgeWrite      0;
+writeFormat     ascii;
+writePrecision  10;
+writeCompression off;
+timeFormat      general;
+timePrecision   12;
+runTimeModifiable false;
+
+// Function objects run in this order after every time step.
+functions
+{
+    wallShearStress
+    {
+        type            wallShearStress;
+        libs            ("libfieldFunctionObjects.so");
+        patches         (sac parent_ref);
+        executeControl  timeStep;
+        writeControl    writeTime;
+    }
+
+    magWss
+    {
+        type            mag;
+        libs            ("libfieldFunctionObjects.so");
+        field           wallShearStress;
+        result          magWss;
+        executeControl  timeStep;
+        writeControl    writeTime;
+    }
+
+    // Time averages over each solver call (one cardiac cycle per call).
+    average
+    {
+        type            fieldAverage;
+        libs            ("libfieldFunctionObjects.so");
+        writeControl    writeTime;
+        restartOnRestart true;
+        base            time;
+        mean            yes;
+        prime2Mean      no;
+        fields          (wallShearStress magWss);
+    }
+
+    sacWss
+    {
+        type            surfaceFieldValue;
+        libs            ("libfieldFunctionObjects.so");
+        writeControl    timeStep;
+        writeInterval   {{ series_interval }};
+        log             false;
+        writeFields     false;
+        select          patch;
+        patch           sac;
+        operation       areaAverage;
+        fields          (magWss);
+    }
+
+    refWss
+    {
+        type            surfaceFieldValue;
+        libs            ("libfieldFunctionObjects.so");
+        writeControl    timeStep;
+        writeInterval   {{ series_interval }};
+        log             false;
+        writeFields     false;
+        select          patch;
+        patch           parent_ref;
+        operation       areaAverage;
+        fields          (magWss);
+    }
+
+    inletFlux
+    {
+        type            surfaceFieldValue;
+        libs            ("libfieldFunctionObjects.so");
+        writeControl    timeStep;
+        writeInterval   {{ series_interval }};
+        log             false;
+        writeFields     false;
+        select          patch;
+        patch           inlet;
+        operation       sum;
+        fields          (phi);
+    }
+
+    outletFlux
+    {
+        type            surfaceFieldValue;
+        libs            ("libfieldFunctionObjects.so");
+        writeControl    timeStep;
+        writeInterval   {{ series_interval }};
+        log             false;
+        writeFields     false;
+        select          patch;
+        patch           outlet;
+        operation       sum;
+        fields          (phi);
+    }
+
+    probes
+    {
+        type            probes;
+        libs            ("libsampling.so");
+        writeControl    timeStep;
+        writeInterval   1;
+        fields          (U);
+        probeLocations
+        (
+{% for p in probes %}
+            ({{ "%.9g" % p[0] }} {{ "%.9g" % p[1] }} {{ "%.9g" % p[2] }})
+{% endfor %}
+        );
+    }
+}
