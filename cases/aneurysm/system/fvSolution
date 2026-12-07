@@ -14,6 +14,8 @@ solvers
     {
         solver          GAMG;
         smoother        DIC;
+        nCellsInCoarsestLevel 50;
+        mergeLevels     2;
         tolerance       {{ p_tolerance }};
         relTol          {{ p_rel_tol }};
     }
