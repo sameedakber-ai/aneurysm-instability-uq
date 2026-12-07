@@ -32,15 +32,11 @@ def valid(cfg: Config, x: np.ndarray) -> bool:
 
 
 def candidates(cfg: Config) -> np.ndarray:
+    """Valid shapes among n_candidates uniform draws in the box (fixed seed)."""
     rng = np.random.default_rng(cfg.seed + 1)
     b = cfg.bounds
-    out = []
-    n = int(cfg.designs.e1.n_candidates)
-    while len(out) < n // 10:  # valid candidates kept (a tenth of the nominal count)
-        x = b[:, 0] + rng.random(4) * (b[:, 1] - b[:, 0])
-        if valid(cfg, x):
-            out.append(x)
-    return np.asarray(out)
+    X = b[:, 0] + rng.random((int(cfg.designs.e1.n_candidates), 4)) * (b[:, 1] - b[:, 0])
+    return np.asarray([x for x in X if valid(cfg, x)])
 
 
 def select_shapes(cfg: Config) -> np.ndarray:

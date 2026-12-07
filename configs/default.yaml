@@ -170,7 +170,7 @@ designs:
   e1:
     n_shapes: 8
     min_unstable: 3
-    n_candidates: 20000
+    n_candidates: 2000
   e2:
     n_train: 32
     n_holdout: 10
