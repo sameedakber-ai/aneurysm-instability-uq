@@ -101,7 +101,7 @@ strategies:
 
 protocol:
   spinup_cycles: 2
-  analysed_cycles: 3
+  analysed_cycles: 2
   ramp_time: 0.1          # s, smooth inflow start from rest (first spin-up cycle only)
 
 probes:
@@ -172,7 +172,7 @@ designs:
     min_unstable: 3
     n_candidates: 20000
   e2:
-    n_train: 40
+    n_train: 32
     n_holdout: 10
     n_lhs_restarts: 200
   e3:

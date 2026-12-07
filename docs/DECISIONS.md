@@ -7,16 +7,140 @@ from it, is listed here with the reason. Entries are in the order they were made
 
 - **Reused code.** Modules were copied and adapted (no cross-repository
   dependency) from the author's earlier projects `synjet-cooling-surrogate`,
-  `pcm-heatsink-surrogate` and `pcm-bayescal`: the typed YAML configuration
-  loader, the content-addressed result cache, the thread-pool runner, the
-  Jinja2 case rendering and OpenFOAM process handling, the Gaussian-process
-  wrapper and the Sobol wrapper.
+  `pcm-heatsink-surrogate` and `pcm-bayescal`: the YAML configuration loader
+  (simplified to a read-only attribute view), the content-addressed result
+  cache, the thread-pool runner, the Jinja2 case rendering and OpenFOAM process
+  handling, the Gaussian-process wrapper and the Sobol wrapper.
 - **Cores.** 2 concurrent serial OpenFOAM runs (the default). The machine has 2
-  physical cores (4 hardware threads) and 15 GB RAM.
+  physical cores (4 hardware threads, Intel i7-6820HQ) and 15 GB RAM, and other
+  jobs ran on it during the campaign, so wall times include that contention.
 - **Git and GitHub.** Commits use the author's configured git identity. The
   repository is created private under the authenticated GitHub account.
 - **Agent rules file.** The local `CLAUDE.md` holds working rules and is not
   tracked, following the author's earlier repositories.
 - **Versions.** Python 3.11 managed by uv 0.12.3 (lock file committed);
-  OpenFOAM 12 (openfoam.org) at `/opt/openfoam12`; gmsh 4.15.2 from the Python
-  wheel (the system gmsh 4.12.1 is not used).
+  OpenFOAM 12 (openfoam.org, build 12-86e126a7bc4d) at `/opt/openfoam12`;
+  gmsh 4.15.2 from the Python wheel (the system gmsh 4.12.1 is not used).
+
+## Literature details
+
+- **SPI reference.** The brief lists Khan et al. (2017) as J Biomech 57,
+  179 to 182. The paper ("On the quantification and visualization of transient
+  periodic instabilities in pulsatile flows") is in J Biomech **52**, 179 to 182,
+  doi:10.1016/j.jbiomech.2016.12.037. The corrected volume is used.
+- **SPI definition.** The publisher pages could not be read from this
+  environment. The definition used follows the brief and secondary sources
+  that cite the paper: the ratio of spectral power above a 25 Hz cutoff to the
+  total power excluding the mean (0 Hz), computed from velocity at probe
+  points. Several later papers state that 25 Hz was chosen because the driving
+  waveform holds its energy below it. The signal is the velocity magnitude at
+  each probe; SPI is averaged over the probes.
+- **Waveform.** No published waveform with tabulated Fourier coefficients and
+  a clear licence was used. The default is a representative waveform built for
+  this project from a baseline, a systolic peak (t = 0.16 s) and a dicrotic
+  wave (t = 0.42 s), truncated to 8 harmonics; peak-to-mean flow ratio 2.50,
+  minimum 0.66 of the mean (no reverse flow), dicrotic notch at t = 0.31 s.
+  It is representative, not patient-specific.
+
+## Geometry and mesh
+
+- **Bend radius.** Centreline radius of the bend Rc = 2 D (not specified).
+- **Sac model.** A truncated ellipse whose semi-axes and centre are fixed
+  exactly by AR, SR and NR (see `geometry/shapes.py`). The sac is centred on
+  the outer wall at the middle of the bend; for theta = 0 it is a side-wall sac
+  on the straight vessel.
+- **Validity rules.** A shape is rejected if (1) SR < NR (a sac narrower than
+  its neck, which the truncated ellipse cannot represent), (2) the solid wedge
+  between the parent wall and the sac wall at either neck corner is thinner
+  than 15 degrees, or (3) the boundary self-intersects. Rule 2 was added after
+  a flat, very wide sac (AR 0.8, SR 3.0, NR 0.6, wedge 9 degrees) could not be
+  meshed: the sac wall leaves the neck almost along the parent wall. In a
+  uniform sample of the box, 86% of shapes are valid, 7% fail rule 1 and 7%
+  fail rule 2 (rule 2 removes the corner of the box with SR / NR above about 3
+  and small AR).
+- **Reference segment.** The parent-vessel TAWSS used for normalization is the
+  length-weighted mean over both walls of the inlet straight between 7 D and
+  3 D before the bend start (fully developed, away from the inlet and the sac).
+- **Extrusion depth.** 0.4 mm (one cell, `empty` front and back).
+- **Mesh blocks.** The straight inlet (up to 2 D before the bend) and outlet
+  (from 3 D after the bend) are structured quads graded geometrically towards
+  both walls with the boundary-layer first height and growth. The middle block
+  (bend, neck and sac) has a uniform cell size: Delaunay triangles in the core,
+  a quad boundary layer on the walls that continues the structured grading, and
+  fans at the two sharp neck corners. A first all-unstructured mesh gave a
+  reference-wall WSS that varied by +-25% along a straight wall; the
+  structured blocks fixed this.
+- **All-quad split mesh.** After meshing, every cell is split into quads
+  (triangle into 3, quad into 4; gmsh subdivision) and the middle-block nodes
+  are relocated (gmsh `Relocate2D`). The first version recombined
+  frontal-Delaunay triangles into quads (blossom). Its few leftover sliver
+  cells were 4 to 5 times smaller than the median cell in the Courant sense.
+  At peak flow one of them, inside the sac, held a spurious velocity of 4 m/s
+  (the surrounding flow was about 1 m/s at Re_mean 400). It set the adaptive
+  time step for the whole domain: about 100,000 steps per cycle at Re_mean
+  400. Split Delaunay triangles have a smallest-to-median Courant cell size of
+  about 0.38 on every pilot shape, against 0.20 to 0.26 before. Sizes in the
+  configuration are generator sizes; final cells are about half as large.
+- **One-cell extrusion.** The 2D mesh is extruded by our own MSH 2.2 writer
+  (hexahedra and prisms, one cell deep) instead of gmsh extrusion, so that the
+  2D mesh can be split and optimized first. Maximum skewness fell from 1.9 to
+  0.5 on the first test shape.
+- **Straight-block streamwise spacing.** 2 h_straight in the inlet block;
+  growing from h_straight to 3 h_straight towards the outlet in the outlet
+  block, to save cells where the flow is developed.
+- **Mesh retries.** If a mesh fails `checkMesh`, up to three deterministic
+  variants (no neck fans, then the frontal-Delaunay algorithm) are tried; the
+  attempt used is stored with each run.
+- **Mesh levels.** hr_coarse, hr and hr_fine differ by a factor 1.3 in every
+  size (the E0 mesh study). NR sizes are chosen so that NR has about 4 times
+  fewer cells than HR (2356 against 9221 on the pilot shape AR 2.2, SR 2.6,
+  NR 1.2, theta 75 degrees).
+
+## Solver
+
+- **Inlet condition.** A coded fixed-value condition evaluates the analytical
+  planar Womersley profile of the waveform at each face centre and time step.
+  The coefficients are read from `constant/inletWaveform`, so the compiled code
+  is identical for every case and is compiled once.
+- **Start from rest.** The inflow is multiplied by a half-cosine ramp over the
+  first 0.1 s of the first spin-up cycle (the impulsive start made the
+  low-dissipation solver diverge in the first time steps).
+- **Outlet.** Fixed pressure, `inletOutlet` velocity.
+- **Pressure solver.** GAMG with relative tolerance 0.05 in the first corrector
+  and, in the final corrector, the larger of 1e-6 absolute and 0.002 relative.
+  An absolute-only final tolerance of 1e-6 roughly doubled the cost per step.
+  PCG with a GAMG preconditioner was about 30% faster per step but diverged
+  twice in the systolic acceleration of the first cycle, so it is not used.
+  Mass conservation is checked in E0.
+- **HR time step.** Adaptive with maximum Courant number 0.5 and maximum step
+  T / 10,000, so both brief conditions hold at all times.
+- **NR time step.** Fixed T / 1,000 with no Courant limit (typical practice);
+  the peak Courant number is recorded.
+
+## Budget and downscaling
+
+Measured before the pilots (shape AR 2.2, SR 2.6, NR 1.2, theta 75 degrees,
+first 0.17 s of the first cycle, two runs in parallel, other jobs running on
+the machine). On the mesh first planned for HR (about 10,400 cells after the
+split), the Courant limit needed a smallest step of 2.7e-5 s at Re_mean 250 and
+2.1e-5 s at Re_mean 400. That is about 37,000 and 47,000 steps per cycle at
+peak flow, against the 10,000 the brief anticipates. One step cost about 54 ms
+of CPU time, so one HR run of 5 cycles would take about 1.5 h. The campaign
+needs about 90 HR-cost runs (pilots at three Re, studies, E1, E2, E3), so it
+could not fit in 24 h on 2 cores. In order:
+
+1. **HR mesh one level coarser.** The planned HR sizes become the fine level of
+   the E0 mesh study, the planned coarse level becomes HR, and a new coarse
+   level is 1.3 times coarser again. HR then has about 6,800 cells on the shape
+   above. The brief lets the E0 mesh study set the HR resolution; its
+   medium-to-fine targets apply unchanged.
+2. **E2 training set 40 to 32** (brief downscaling step 1; the 10 holdout
+   shapes are kept).
+3. **Analysed cycles 3 to 2** (brief step 2; the 2 spin-up cycles are kept).
+   Phase averages for the fluctuating kinetic energy therefore use 2 cycles.
+
+Both brief steps were taken before the pilots, so that the pilot runs at the
+selected Re can be reused in E1 and in the E0 studies. Brief step 3 (HR steps
+per cycle 10,000 to 7,500) does not apply: the Courant limit, not the step
+cap, sets the HR step. Further steps, if needed, are added below with the
+measured run times.
