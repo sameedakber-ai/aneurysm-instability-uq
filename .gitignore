@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Raw OpenFOAM runs (large); processed series and metrics live in data/processed/
+runs/
+cases/_build/
+
+# Local scratch
+*.log
+!tests/fixtures/*.log
+.DS_Store
+*Zone.Identifier
+*:mshield
+
+# Brief used to set up the project (kept out of the repository)
+BRIEF.md
+
+# Local agent instructions (kept out of the repository)
+CLAUDE.md

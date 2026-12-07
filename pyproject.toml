@@ -1,0 +1,48 @@
+[project]
+name = "aiuq"
+version = "0.1.0"
+description = "Solver strategy against geometry as sources of uncertainty in flow-instability metrics of idealized 2D aneurysm models"
+authors = [
+    { name = "Sameed Akber", email = "sameedakber.ai@gmail.com" }
+]
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+license = "MIT"
+dependencies = [
+    "gmsh>=4.15.2",
+    "jinja2>=3.1.6",
+    "matplotlib>=3.11.2",
+    "numpy>=2.4.6",
+    "pandas>=3.1.2",
+    "pyyaml>=6.0.4",
+    "salib>=1.6.0",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.17.1",
+    "threadpoolctl>=3.8.0",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+aiuq = "aiuq.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
