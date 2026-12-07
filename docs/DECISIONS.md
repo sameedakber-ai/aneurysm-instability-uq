@@ -157,3 +157,26 @@ measured run times.
   was long enough. This definition was changed after seeing that pilot; the
   value for the brief's pair is reported next to the gate
   (`cycle_tawss_spinup_pair` in `data/processed/e0/studies.json`).
+
+## E0 Reynolds number selection
+
+The first pilot grid (HR, 4 pilot shapes, Re_mean 250, 400 and 550) gave sac
+SPI between 4.2e-6 and 6.2e-5 at Re_mean 250 and between 8.9e-3 and 0.12 at
+400 and 550. The threshold rule (geometric midpoint of the largest log10 gap,
+here between 6.2e-5 and 8.9e-3, floored at 1e-3) gives 1e-3. Unstable pilots:
+0 of 4 at 250, 4 of 4 at 400 and 4 of 4 at 550, so no candidate met the
+pre-registered condition (1 to 3 of 4). The brief's fallback ("the value
+closest to that condition") is a three-way tie here (each candidate is one
+pilot away). The tie-break written in the code before the pilots (lower Re)
+would select 250, where no pilot is unstable; E1 hypotheses H1 and H3 and the
+unstable E3 bases could then not be tested.
+
+Deviation, decided after the first grid and before any further run:
+
+1. One intermediate candidate, Re_mean 325 (the arithmetic midpoint of 250 and
+   400), is added, and HR runs on the 4 pilots there. The threshold rule is
+   applied unchanged to all 16 pilot SPIs.
+2. The selection rule is unchanged (lowest candidate with 1 to 3 of 4 pilots
+   unstable). Its fallback is replaced by: the lowest candidate with at least
+   one unstable pilot; if no pilot is unstable anywhere, the highest candidate.
+   This keeps unstable shapes in the study, which E1 and E3 need.

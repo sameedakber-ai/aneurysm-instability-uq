@@ -263,21 +263,34 @@ def instability_threshold(spis: list[float]) -> float:
     return float(max(thr, SPI_FLOOR))
 
 
+def select_re_from_counts(counts: dict[float, int], n_pilots: int = 4) -> dict[str, Any]:
+    """Pre-registered rule on unstable-pilot counts per candidate Re_mean.
+
+    The lowest candidate with 1 to n_pilots - 1 pilots unstable. If none qualifies,
+    the lowest candidate with at least one unstable pilot (closest to the condition
+    while keeping unstable shapes in the study); if no pilot is unstable anywhere,
+    the highest candidate.
+    """
+    ok = [re for re, c in counts.items() if 1 <= c <= n_pilots - 1]
+    if ok:
+        return {"re": float(min(ok)), "rule": f"lowest Re with 1 to {n_pilots - 1} pilots unstable"}
+    some = [re for re, c in counts.items() if c >= 1]
+    if some:
+        return {
+            "re": float(min(some)),
+            "rule": "no candidate qualified; lowest Re with an unstable pilot",
+        }
+    return {"re": float(max(counts)), "rule": "no pilot unstable; highest candidate"}
+
+
 def select_re(cfg: Config, recs: list[dict[str, Any]], thr: float) -> dict[str, Any]:
-    """Pre-registered rule: the lowest candidate Re_mean with 1 to 3 of the 4 pilots
-    unstable; if none, the candidate closest to that condition (ties: lower Re)."""
+    """Unstable-pilot counts per candidate Re_mean and the selection rule."""
     counts = {}
     for re in cfg.reynolds.candidates:
         rs = [r for r in recs if math.isclose(r["spec"]["re"], re)]
         counts[float(re)] = sum(1 for r in rs if r["status"] == "ok" and r["metrics"]["spi"] > thr)
-    ok = [re for re, c in counts.items() if 1 <= c <= 3]
-    if ok:
-        chosen, rule = min(ok), "lowest Re with 1 to 3 of 4 pilots unstable"
-    else:
-        dist = {re: (1 - c if c < 1 else c - 3) for re, c in counts.items()}
-        chosen = min(dist, key=lambda r: (dist[r], r))
-        rule = "no candidate qualified; closest to the condition"
-    return {"re": float(chosen), "unstable_counts": counts, "rule": rule}
+    n_pilots = len(cfg.verification.pilots)
+    return {**select_re_from_counts(counts, n_pilots), "unstable_counts": counts}
 
 
 def run_pilots(cfg: Config) -> dict[str, Any]:

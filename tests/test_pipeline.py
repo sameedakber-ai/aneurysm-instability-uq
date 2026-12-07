@@ -73,3 +73,12 @@ def test_pipeline_on_stored_synthetic_series(cfg, tmp_path):
     # probe 2: u' = d cos(pi t), mean |u'|^2 / 2 = d^2 / 4, times N / (N - 1) = 2
     assert m["fke"] == pytest.approx((d**2 / 2) / 2 / u_mean**2, rel=1e-3)
     assert m["f_dominant"] == pytest.approx(40.0)
+
+
+def test_re_selection_rule():
+    from aiuq.experiments.e0_verify import select_re_from_counts
+
+    assert select_re_from_counts({250.0: 0, 400.0: 2, 550.0: 4})["re"] == 400.0
+    assert select_re_from_counts({250.0: 1, 400.0: 3, 550.0: 4})["re"] == 250.0
+    assert select_re_from_counts({250.0: 0, 325.0: 4, 400.0: 4})["re"] == 325.0
+    assert select_re_from_counts({250.0: 0, 400.0: 0})["re"] == 400.0
