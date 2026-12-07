@@ -93,8 +93,9 @@ from it, is listed here with the reason. Entries are in the order they were made
   attempt used is stored with each run.
 - **Mesh levels.** hr_coarse, hr and hr_fine differ by a factor 1.3 in every
   size (the E0 mesh study). NR sizes are chosen so that NR has about 4 times
-  fewer cells than HR (2356 against 9221 on the pilot shape AR 2.2, SR 2.6,
-  NR 1.2, theta 75 degrees).
+  fewer cells than HR. At the final levels (after the downscaling below) NR
+  has 1646 and HR 6825 cells on the pilot shape AR 2.2, SR 2.6, NR 1.2,
+  theta 75 degrees (a ratio of 4.1).
 
 ## Solver
 
