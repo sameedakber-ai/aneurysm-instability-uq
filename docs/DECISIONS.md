@@ -415,3 +415,42 @@ found that OpenFOAM 12 names the cell-volume field `Vc` (fixed); the second
 passed snapshots and series parsing and stopped at the metrics, which need at
 least 2 analysed cycles (it had 1; every v2 run has 2 or more). Neither is
 part of any result.
+
+## v2 execution notes
+
+The v2 plan was committed in f0a2b1f, before any v2 run.
+
+**V1 (Re_mean 400, shape A, 2 spin-up and 4 analysed cycles).** Means over
+cycles with SE:
+- HR mesh as in v1: sac SPI 0.0323 (SE 0.0001), dominant frequency 40 Hz in
+  every cycle, sac TAWSS / parent 0.0630. v1 had SPI 0.0235 from 2 cycles.
+- Neck-graded HR mesh: SPI 0.0530 (SE 0.0002), 33 Hz, TAWSS 0.0682.
+- HR mesh with `Gauss LUST grad(U)`: SPI 5.3e-6, TAWSS 0.0576.
+- All three are periodic from cycle to cycle (FKE about 1e-9 and below).
+
+Verdict by the pre-registered rule: **unresolved**. The LUST scheme removes the
+fluctuations but the graded mesh keeps them (larger), so the rule for
+"numerical" is not met. By the grading rule, V2 and V3 use the original
+meshes (no `neck_graded`).
+
+Wavelength of the fluctuation field near the neck: 9.0 cells on the HR mesh
+and 9.3 cells on the graded mesh, above the 4-cell mark, so not grid-scale
+(odd-even) content. Observation, not a pre-registered test: in metres the
+wavelength follows the local cell size (1.87 mm on the HR mesh at a mean
+neighbour spacing of 0.208 mm; 1.46 mm on the graded mesh at 0.157 mm), as
+expected for a structure set by the grid rather than by the flow.
+
+Frequency test: the dominant frequency of the unstable HR-numerics runs of
+shape A is not constant across meshes (Re_mean 400: 26 Hz on the coarse mesh,
+just above the SPI threshold, 40 to 42 Hz on the HR mesh, 33 Hz on the graded
+mesh; Re_mean 550: 36.5, 69 and 76 Hz on coarse, HR and fine). The Strouhal
+number f NR D / U_peak ranges from 0.12 to 0.27. A physical mode would keep
+its frequency across meshes; these do not.
+
+Mesh quality near the neck (`v1.json`): the HR mesh has a largest
+non-orthogonality of 48 deg and a largest size jump of 3.7 between
+neighbouring cells; the graded mesh 31 deg and 1.9. The fine mesh has a larger
+non-orthogonality (54 deg) than the HR mesh. gmsh is not deterministic: two
+generations of the coarse mesh gave 36 and 40 deg. Mesh quality alone does not
+explain which meshes show the fluctuations at Re_mean 400 (HR and graded yes,
+fine no).
