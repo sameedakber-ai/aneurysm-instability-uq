@@ -235,7 +235,7 @@ precision).
 
 Targets, hypotheses, Re_mean = 550 and the instability threshold SPI = 1e-3
 are frozen in `configs/default.yaml` (`targets.frozen: true`) by the commit
-recorded below, before any E1 run.
+recorded here, before any E1 run: commit 1b52edc.
 
 ## Budget and downscaling (continued)
 
