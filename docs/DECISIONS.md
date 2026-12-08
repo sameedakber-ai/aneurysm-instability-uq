@@ -180,3 +180,37 @@ Deviation, decided after the first grid and before any further run:
    unstable). Its fallback is replaced by: the lowest candidate with at least
    one unstable pilot; if no pilot is unstable anywhere, the highest candidate.
    This keeps unstable shapes in the study, which E1 and E3 need.
+
+Result of the extended grid: sac SPI at Re_mean 325 was 7.9e-4, 2.8e-3,
+3.5e-3 and 8.8e-4 on the 4 pilots. Over all 16 pilot SPIs the largest log10
+gap is between 6.2e-5 and 7.9e-4; its geometric midpoint (2.2e-4) is below
+the floor, so the threshold stays 1e-3. Unstable pilots: 0, 2, 4 and 4 of 4 at
+250, 325, 400 and 550. Re_mean 325 meets the unchanged main rule, so the
+modified fallback was not used. Two stable pilots at 325 (7.9e-4 and 8.8e-4)
+lie just below the threshold; the flag is close to the threshold for such
+shapes.
+
+## E0 mesh study failure and the Re 550 test
+
+The E0 studies at Re_mean 325 used the pilot with the highest SPI (AR 1.6,
+SR 2.0, NR 1.0, theta 45 degrees). Sac SPI was 1.3e-5 on `hr_coarse`, 3.5e-3
+on `hr` and 4.5e-5 on `hr_fine`; sac TAWSS changed 7.2% from `hr` to
+`hr_fine`. The mesh gates for TAWSS and SPI fail. The time-step study passes
+(SPI changes 12%), so the dependence is on the mesh. The high-frequency power
+sits in the probe row nearest the neck.
+
+Diagnostic (post hoc, not a gate): the same shape at Re_mean 400 gave sac SPI
+1.3e-3 on `hr_coarse`, 2.4e-2 on `hr` and 9.2e-6 on `hr_fine`. The instability
+seen on the HR mesh at 325 and 400 is therefore not present on the finer mesh;
+it is taken to be a discretization artifact of central differencing on the
+`hr` mesh near the neck, not a flow instability.
+
+Decision (with the user), recorded before the next runs: run `hr_fine` at
+Re_mean 550 on the two pilots with the highest SPI at 550 on `hr` (AR 1.0,
+SR 1.4, NR 0.8, theta 15 degrees: 0.121; AR 1.6, SR 2.0, NR 1.0, theta 45
+degrees: 0.070).
+- If both are unstable on `hr_fine` (SPI above 1e-3), Re_mean becomes 550
+  (a post-hoc deviation from the selection rule) and the E0 studies are
+  repeated there; the campaign is downscaled to fit the remaining budget.
+- Otherwise the campaign (E1 to E3) is not run, and the E0 result is reported
+  as the finding.
