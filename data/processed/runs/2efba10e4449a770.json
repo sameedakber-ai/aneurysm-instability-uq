@@ -1,0 +1,38 @@
+{
+ "cell": "HRnum_coarse",
+ "error": "diverged: exit 136 in cycle 1 (log: /home/sameedakber/aneurysm-instability-uq/runs/2efba10e4449a770/log.cycle1)",
+ "key": "2efba10e4449a770",
+ "mesh": {
+  "attempt": 2,
+  "level": "nr",
+  "n_cells": 1359,
+  "n_cross": 8,
+  "n_quads": 1359,
+  "n_tris": 0
+ },
+ "settings": {
+  "adjustable": false,
+  "ddt": "backward",
+  "div_U": "Gauss linear",
+  "max_courant": null,
+  "mesh_level": "nr",
+  "steps_per_cycle": 1000
+ },
+ "spec": {
+  "dt_factor": 1.0,
+  "mesh_level": null,
+  "numerics": "low_dissipation",
+  "outlet_length_D": null,
+  "re": 550.0,
+  "resolution": "coarse",
+  "shape": [
+   0.8374755732,
+   2.811537659,
+   1.467997459,
+   6.071950981
+  ],
+  "use_fallback": false
+ },
+ "status": "diverged",
+ "wall_time_s": 13.979299570986768
+}
