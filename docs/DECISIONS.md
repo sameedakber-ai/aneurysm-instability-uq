@@ -297,3 +297,10 @@ one run and 5778 in another (Re_mean 325 and 400): gmsh does not always
 produce the same mesh for the same input. The processed series of every run
 are stored, so `make report` is reproducible; repeating the CFD may give
 slightly different meshes and therefore slightly different metrics.
+
+## Final budget
+
+51 CFD runs are stored (pilots, studies, diagnostics, E1, and 2 unused E2
+runs): 13.8 h of run time, about 7 h of wall time at two runs in parallel.
+Active wall time for the whole project, including development, was about
+15 h of the 24 h budget.
