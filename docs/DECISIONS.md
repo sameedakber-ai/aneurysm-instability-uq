@@ -304,3 +304,114 @@ slightly different meshes and therefore slightly different metrics.
 runs): 13.8 h of run time, about 7 h of wall time at two runs in parallel.
 Active wall time for the whole project, including development, was about
 15 h of the 24 h budget.
+
+## v2 plan
+
+Written and committed before any v2 run. v1 is tagged `v1` and its results are
+kept in `results/v1/`. The v1 gates and targets are unchanged; v2 adds new,
+labelled checks and reports v1 and v2 values side by side. All settings are in
+`configs/default.yaml` under `v2:`. Shape A is (AR, SR, NR, theta) =
+(1.6, 2.0, 1.0, 45 deg), shape B is (1.0, 1.4, 0.8, 15 deg), both used in the
+v1 mesh diagnostics. Re_mean is the ratio U_mean D / nu of the bulk inlet
+velocity, the parent diameter and the kinematic viscosity.
+
+**Statistics (all stages).** Every metric is computed per analysed cycle. The
+reported value is the mean over cycles with a batch-means standard error (SE)
+of one cycle per batch; the lag-1 autocorrelation of the cycle values is
+reported with it. A difference between two runs has SE = sqrt(SE_1^2 + SE_2^2)
+and z = difference / SE; it is "resolved" when |z| > 2. This applies to mesh,
+time-step, outlet and strategy comparisons. Richardson extrapolation is used
+only where three levels change monotonically with shrinking changes. The
+whole-window values (v1 definitions) are stored as well.
+
+**V1, the moderate-Re fluctuations.** Shape A at Re_mean 400, HR numerics,
+2 spin-up and 4 analysed cycles, each followed by velocity snapshots near the
+neck in part of one extra cycle (t/T 0.15 to 0.40 every 2.5 ms, cells within
+1.5 D of the neck midpoint; the extra cycle is not used by any metric). Runs:
+(1) the HR mesh as in v1; (2) a mesh graded near the neck (cell size grows from
+0.3 h_mid at the neck corners to h_mid at 0.6 D, `neck_graded`); (3) the HR
+mesh with `Gauss LUST grad(U)`. Reported:
+- mesh quality near the neck (cells within 0.5 D of a neck corner) and overall
+  for the coarse, HR, fine and neck-graded meshes: non-orthogonality,
+  skewness, aspect ratio and the largest size jump between neighbouring cells
+  (meshes generated afresh; gmsh is not bit-reproducible);
+- the wavelength of the fluctuation field (velocity minus its 40 ms moving
+  average) near the neck, in cells, from neighbour differences; 4 cells or
+  fewer points to a numerical origin;
+- the frequency test: dominant frequency and Strouhal number
+  St = f NR D / U_peak (U_peak the bulk inlet velocity at peak flow) of every
+  unstable HR-numerics run of shape A (v1 diagnostics and V1). A frequency
+  that is constant across meshes and scales with velocity over neck width
+  points to a physical mode; otherwise not.
+- Verdict rule: the fluctuations (sac SPI, mean of per-cycle values, above the
+  frozen threshold 1e-3) are called numerical if the HR-mesh rerun keeps them
+  and both the graded and the LUST reruns remove them. If either rerun keeps
+  them, they are called unresolved. They are never called physical from this
+  test alone.
+- Grading rule for V2: the neck-graded mesh is used on all V2 and V3 levels if
+  it removes the fluctuations while the HR-mesh rerun keeps them.
+
+**V2, the mesh, time-step and outlet study at Re_mean 550.** HR numerics,
+2 spin-up and 10 analysed cycles. Shape A on the levels nr (the NR mesh),
+hr, hr_fine (1.3 times finer) and hr_finer (1.3 times finer again, new);
+shape B on nr, hr and hr_fine (step (a) of the downscaling order already
+applied: no finest level on B). No fallback scheme: a diverged run is recorded
+as diverged. Time step: shape A on hr at Courant 0.5 and 0.25. Outlet: shape A
+on hr with 15 D and 25 D outlets. Reported: TAWSS, OSI, maximum WSS, SPI, FKE,
+dominant frequency (and LSA) with SE, level-to-level differences with
+z-scores, Richardson where it applies.
+- Verification level (per shape): the coarsest level whose difference from the
+  next finer level is, for both sac TAWSS and sac SPI, unresolved (|z| <= 2)
+  or within the v1 tolerance (3% TAWSS, 15% SPI). The overall level is the
+  finer of the A and B choices. If no level qualifies on a shape, the finest
+  level run is used and stated as not mesh-converged. The choice from TAWSS
+  alone is reported as well.
+
+**V3, E1 on the verification level.** The 6 v1 E1 shapes with (1) HR numerics
+on the chosen level, 2 spin-up and 6 analysed cycles (the 10-cycle V2 runs are
+reused for shapes A and B, which are E1 shapes 3 and 1); (2) upwind numerics
+with the HR time step on the same level; (3) NR (v1 runs, v1 protocol). The HR
+runs keep the v1 fallback policy (LUST after a divergence), flagged per run.
+- H1 restated: fraction of HR-unstable shapes where NR SPI is lower, with the
+  count of shapes whose HR SPI exceeds the threshold by more than 2 SE.
+- H2 restated: the relative HR - NR TAWSS gap per shape with SE, set against
+  the V2 mesh error band (the relative TAWSS difference between the chosen
+  level and the next finer level on A and B).
+- H3 restated: mean |numerics effect| (HR - upwind) against mean |resolution
+  effect| (upwind - NR) with SE = sqrt(sum SE^2) / n; resolved if the
+  difference exceeds 2 SE.
+
+**Numerical viscosity (post hoc).** Upwind numerics with the HR time step on
+4 levels (nr, hr_coarse, hr, hr_fine) for shapes A and B, 2 spin-up and
+2 analysed cycles. The numerical viscosity of upwinding is estimated as
+nu_num = |u| h / 2, in the sac (|u| the mean probe speed at the peak-flow
+phase, h the median sac cell size) and in the parent vessel near the neck
+(|u| the bulk inlet velocity at peak flow, h the median parent cell size
+within 2 D of the neck midpoint). Reference: HR numerics on the hr level with
+the viscosity raised by 2, 4, 8, 16 and 32 at the same U_mean (2 spin-up and
+2 analysed cycles; factor 1 is the V2 run). Sac TAWSS and SPI are plotted
+against nu_eff / nu = 1 + nu_num / nu. Upwind TAWSS "collapses" onto the
+effective-Re trend if, for one estimate, every upwind run lies inside the
+ladder and within 20% of its log-log interpolation. The v1 NR runs are shown
+as extra points, with the Euler term u^2 dt / 2 added as a second estimate.
+This analysis is post hoc and labelled so.
+
+**Budget.** At most 24 h of CFD wall time for v2 on 2 cores, two serial runs
+at a time. A ledger (`data/processed/v2/ledger.json`) sums the wall time of
+the v2 runs; a run starts only while the sum / 2 is below 24 h. Estimated
+from v1 timings (wall time per cycle with two runs in parallel, Re_mean 550):
+V1 about 1.4 run-h; V2 about 15 run-h (hr_finer about 4.8 run-h alone);
+numerical-viscosity runs about 5 run-h; V3 about 3 run-h on hr, 6 on
+hr_fine, 13 on hr_finer. Total 24 to 34 run-h, 12 to 17 h of wall time. If
+the cap comes near, the downscaling order is: (a) drop the finest level on B
+(already applied), (b) analysed cycles from 10 to 6 (never fewer), (c) V3 from
+6 shapes to 4. Each step taken is logged under "v2 execution notes".
+
+**Tests before runs.** The statistics, mesh-quality, wavelength, per-cycle
+metric, level-choice and budget code has known-answer tests. Two short smoke
+runs in a scratch directory (shape A, Re_mean 250, coarse neck-graded mesh,
+1 spin-up cycle, snapshots) checked the snapshot path with OpenFOAM: the first
+found that OpenFOAM 12 names the cell-volume field `Vc` (fixed); the second
+passed snapshots and series parsing and stopped at the metrics, which need at
+least 2 analysed cycles (it had 1; every v2 run has 2 or more). Neither is
+part of any result.
