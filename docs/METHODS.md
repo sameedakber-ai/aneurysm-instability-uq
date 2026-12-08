@@ -149,9 +149,18 @@ shape. Per shape and metric, the numerics effect is the mean over resolutions
 of (low dissipation - dissipative), the resolution effect the mean over
 numerics of (fine - coarse), and the interaction half the difference of the
 numerics contrasts. Effects are then averaged (in absolute value) over the
-shapes. Hypotheses H1 to H3 are in `configs/default.yaml` (`targets.e1`).
+shapes. Hypotheses H1 to H3 are in `configs/default.yaml` (`targets.e1`). The
+low-dissipation numerics diverged on the NR mesh with the NR time step for
+every shape (also with the fallback scheme), so the effects are reported as
+fixed-level contrasts: numerics at fine resolution (HR against upwind on the
+HR mesh and time step) and resolution with dissipative numerics (upwind on the
+HR mesh against NR).
 
-**E2 geometry sensitivity (HR only).** 20 training shapes (maximin Latin
+**E2 and E3 were not run** (`docs/DECISIONS.md`: the E0 gates failed at the
+study Re, and HR metrics changed by up to 20% between cycles). Their design is
+kept here and in the code for a later, verified setup.
+
+**E2 geometry sensitivity (HR only), not run.** 20 training shapes (maximin Latin
 hypercube of valid shapes, fixed seed) and 6 held-out shapes (a separate
 maximin design kept away from the training points). The holdout shapes are
 never used for fitting.
@@ -173,7 +182,7 @@ never used for fitting.
   that SPI exceeds the threshold from the SPI surrogate, each scored on the
   holdout.
 
-**E3 uncertainty budget.** 6 base shapes from the E2 training set, 3 unstable
+**E3 uncertainty budget, not run.** 6 base shapes from the E2 training set, 3 unstable
 and 3 stable (in each class, the shape nearest the box centre, then greedy
 maximin). Geometric uncertainty (assumed sizes): independent Gaussian
 perturbations with standard deviation 5% of AR, SR and NR and 3 degrees of

@@ -293,3 +293,9 @@ effects are reported as fixed-level contrasts: numerics at fine resolution
 (HR against upwind on the HR mesh and time step) and resolution with
 dissipative numerics (upwind on the HR mesh against NR). The infeasibility is
 itself reported: at NR resolution the low-dissipation schemes do not run.
+
+**Mesh reproducibility.** The `hr` mesh of the same shape had 5772 cells in
+one run and 5778 in another (Re_mean 325 and 400): gmsh does not always
+produce the same mesh for the same input. The processed series of every run
+are stored, so `make report` is reproducible; repeating the CFD may give
+slightly different meshes and therefore slightly different metrics.

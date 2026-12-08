@@ -132,10 +132,63 @@ def _msh_polys(path: Path) -> list[np.ndarray]:
 
 
 # ---- figure 2 -----------------------------------------------------------------------
+# E0 mesh-sensitivity runs looked up in the cache (diagnostics, partly post hoc;
+# docs/DECISIONS.md): the study shape at each Re that had a mesh study.
+MESH_DIAG = (
+    ((1.6, 2.0, 1.0, 45.0), (325.0, 400.0, 550.0)),
+    ((1.0, 1.4, 0.8, 15.0), (550.0,)),
+)
+LEVELS = ("hr_coarse", "hr", "hr_fine")
+
+
+def mesh_sensitivity(cfg: Config) -> list[dict[str, Any]]:
+    """Sac metrics of the HR runs on the three mesh levels, from the cache."""
+    from aiuq.cfd.run import cache_key
+    from aiuq.cfd.strategies import RunSpec
+
+    c = cache(cfg)
+    rows = []
+    for shape, res in MESH_DIAG:
+        for re in res:
+            for lv in LEVELS:
+                spec = RunSpec(shape, re, mesh_level=None if lv == "hr" else lv)
+                rec = c.get(cache_key(cfg, spec))
+                ok = rec is not None and rec["status"] == "ok"
+                m = rec["metrics"] if ok else {}
+                rows.append(
+                    {
+                        "shape": list(shape),
+                        "re": re,
+                        "level": lv,
+                        "status": rec["status"] if rec is not None else "not run",
+                        "n_cells": (rec.get("mesh") or {}).get("n_cells") if ok else None,
+                        "spi": m.get("spi"),
+                        "tawss": m.get("tawss"),
+                        "f_dominant": m.get("f_dominant"),
+                    }
+                )
+    return rows
+
+
+def cycle_tawss(pilots: dict[str, Any]) -> dict[str, Any]:
+    """Largest relative change of sac TAWSS between consecutive cycles, per Re,
+    over the pilots (all four cycles, spin-up included)."""
+    out: dict[str, Any] = {}
+    for r in pilots["records"]:
+        if r["status"] != "ok" or "sac_cycle_tawss_pa" not in r:
+            continue
+        c = np.asarray(r["sac_cycle_tawss_pa"])
+        d = float(np.max(np.abs(np.diff(c[1:])) / c[1:-1]))  # from the second cycle on
+        key = f"{r['spec']['re']:.0f}"
+        out[key] = max(out.get(key, 0.0), d)
+    return out
+
+
 def fig_e0(cfg: Config, e0: dict[str, Any], out: Path) -> None:
     st = e0.get("stage12")
-    studies = e0.get("studies")
-    fig, axs = plt.subplots(1, 3, figsize=(15, 4.3))
+    pilots = e0.get("pilots")
+    fig, axs = plt.subplots(2, 2, figsize=(12, 9))
+    axs = axs.ravel()
     if st is not None:
         hr = _womersley_full(cfg)
         if hr is not None:
@@ -153,7 +206,7 @@ def fig_e0(cfg: Config, e0: dict[str, Any], out: Path) -> None:
             ax.set_xlabel("u (m/s)")
             ax.set_ylabel("y / (D/2)")
             ax.set_title(
-                f"Womersley channel, HR: velocity L2 {hr['velocity_l2'] * 100:.2f}%"
+                f"(a) Womersley channel, HR: velocity L2 {hr['velocity_l2'] * 100:.2f}%"
                 "\nlines analytical, dots CFD",
                 fontsize=9,
             )
@@ -165,22 +218,48 @@ def fig_e0(cfg: Config, e0: dict[str, Any], out: Path) -> None:
             ax.set_ylabel("wall shear stress (Pa)")
             amp = max(hr["wss_amplitude_error"]) * 100
             ph = max(hr["wss_phase_error_deg"])
-            ax.set_title(f"WSS: max harmonic error {amp:.2f}% and {ph:.2f} deg", fontsize=9)
+            ax.set_title(f"(b) WSS: max harmonic error {amp:.2f}% and {ph:.2f} deg", fontsize=9)
             ax.legend(fontsize=7)
-    if studies is not None and "runs" in studies:
-        ax = axs[2]
-        r = studies["runs"]
-        lv = ["mesh_coarse", "mesh_medium", "mesh_fine"]
-        cells = [r[k]["mesh_cells"] for k in lv]
-        for m, c in (("tawss", "C0"), ("spi", "C3")):
-            v = [r[k]["metrics"][m] for k in lv]
-            ax.plot(cells, np.asarray(v) / v[-1], "o-", color=c, label=f"sac {SHORT[m]}")
-            dv = r["dt_half"]["metrics"][m] / v[-1]
-            ax.plot([cells[1]], [dv], "s", color=c, mfc="none", label=f"{SHORT[m]}, half dt")
-        ax.set_xscale("log")
-        ax.set_xlabel("cells")
-        ax.set_ylabel("value / finest-mesh value")
-        ax.set_title("HR mesh and time-step study (one unstable pilot)", fontsize=9)
+    ax = axs[2]
+    rows = e0.get("mesh") or []
+    floor = 1e-6
+    for k, (shape, res) in enumerate(MESH_DIAG):
+        for j, re in enumerate(res):
+            sel = [r for r in rows if r["shape"] == list(shape) and r["re"] == re]
+            x = [LEVELS.index(r["level"]) for r in sel if r["spi"] is not None]
+            y = [max(r["spi"], floor) for r in sel if r["spi"] is not None]
+            ax.plot(
+                x,
+                y,
+                "o-" if k == 0 else "s--",
+                color=f"C{j if k == 0 else 3}",
+                label=f"AR {shape[0]}, SR {shape[1]}, NR {shape[2]}, theta {shape[3]:.0f}; "
+                f"Re {re:.0f}",
+            )
+    ax.axhline(float(cfg.reynolds.threshold), color="k", ls=":", lw=1)
+    ax.text(0.02, float(cfg.reynolds.threshold) * 1.3, "instability threshold", fontsize=7)
+    ax.set_yscale("log")
+    ax.set_xticks(range(3), ["coarse", "HR mesh", "fine"])
+    ax.set_xlim(-0.3, 2.3)
+    ax.set_ylabel("sac SPI (HR numerics)")
+    ax.set_title("(c) mesh sensitivity of sac SPI (ratio 1.3 between levels)", fontsize=9)
+    ax.legend(fontsize=7)
+    ax = axs[3]
+    if pilots is not None:
+        for r in pilots["records"]:
+            if r["status"] != "ok" or "sac_cycle_tawss_pa" not in r:
+                continue
+            re = r["spec"]["re"]
+            c = np.asarray(r["sac_cycle_tawss_pa"])
+            ci = {250.0: 0, 325.0: 1, 400.0: 2, 550.0: 3}.get(re, 4)
+            ax.plot(np.arange(1, len(c) + 1), c / c[-1], "o-", color=f"C{ci}", lw=0.8, ms=3)
+        for re, ci in ((250, 0), (325, 1), (400, 2), (550, 3)):
+            ax.plot([], [], "o-", color=f"C{ci}", label=f"Re {re}")
+        ax.axvspan(0.5, 2.5, color="0.92", lw=0)
+        ax.text(1.0, ax.get_ylim()[1], "spin-up", fontsize=7, va="top")
+        ax.set_xlabel("cycle")
+        ax.set_ylabel("sac TAWSS / last-cycle value")
+        ax.set_title("(d) cycle-to-cycle sac TAWSS on the 4 pilots (HR)", fontsize=9)
         ax.legend(fontsize=7)
     fig.suptitle(f"E0 verification; {SCOPE}", fontsize=9)
     _save(fig, out)
@@ -204,9 +283,11 @@ def fig_e1_signals(cfg: Config, e1: dict[str, Any], out: Path) -> dict[str, Any]
     rows = [r for r in rows if r["cells"]["HR"]["metrics"]["spi"] > thr] or rows
     if not rows:
         return None
-    row = max(rows, key=lambda r: r["cells"]["HR"]["metrics"]["spi"])
-    keys = {c: v.get("key") for c, v in row["cells"].items()}
     c = cache(cfg)
+    fine = {tuple(r["shape"]): fine_key(cfg, r["shape"]) for r in rows}
+    with_ref = [r for r in rows if fine[tuple(r["shape"])] is not None] or rows
+    row = max(with_ref, key=lambda r: r["cells"]["HR"]["metrics"]["spi"])
+    keys = {cl: v.get("key") for cl, v in row["cells"].items()}
     fig, axs = plt.subplots(2, 1, figsize=(10, 7.5))
     fc = float(cfg.metrics.spi_cutoff_hz)
     probe = len(cfg.probes.depth_fractions) * len(cfg.probes.lateral_fractions) // 2  # centre
@@ -228,6 +309,20 @@ def fig_e1_signals(cfg: Config, e1: dict[str, Any], out: Path) -> dict[str, Any]
             lw=0.7,
             label=f"{CELL_LABELS[cell]}: sac SPI {spi:.3g}",
         )
+    fk = fine[tuple(row["shape"])]
+    if fk is not None:
+        s = c.series(fk)
+        fs, T, n_spin, _n_an, _u = (float(v) for v in s["meta"])
+        u = np.linalg.norm(s["u_probes"][:, probe, :], axis=-1)
+        t = n_spin * T + np.arange(len(u)) / fs
+        spi = c.get(fk)["metrics"]["spi"]
+        axs[0].plot(t, u, color="k", lw=0.6, ls="--", label="HR numerics, finer mesh (E0)")
+        f, P = spectral.power_spectrum(u, fs)
+        axs[1].loglog(
+            f[1:], P[1:], color="k", lw=0.6, ls="--", label=f"HR numerics, finer mesh: {spi:.3g}"
+        )
+    lo, hi = axs[1].get_ylim()
+    axs[1].set_ylim(max(lo, hi * 1e-14), hi)
     axs[1].axvline(fc, color="k", ls=":", lw=1)
     axs[1].text(fc * 1.05, axs[1].get_ylim()[1] * 0.3, f"{fc:.0f} Hz cutoff", fontsize=8)
     axs[0].set_xlabel("t (s)")
@@ -246,8 +341,36 @@ def fig_e1_signals(cfg: Config, e1: dict[str, Any], out: Path) -> dict[str, Any]
     return {"shape": sh}
 
 
+def fine_key(cfg: Config, shape: list[float]) -> str | None:
+    """Cache key of an ok HR-numerics run on the finer mesh at the study Re, if any."""
+    from aiuq.cfd.run import cache_key
+    from aiuq.cfd.strategies import RunSpec
+
+    k = cache_key(cfg, RunSpec(tuple(shape), cfg.re, mesh_level="hr_fine"))
+    rec = cache(cfg).get(k)
+    return k if rec is not None and rec["status"] == "ok" else None
+
+
+def fine_reference(cfg: Config, e1: dict[str, Any]) -> list[dict[str, Any]]:
+    """Post hoc: E1 shapes that also have a finer-mesh HR run; sac TAWSS and SPI
+    on the finer mesh next to HR and NR."""
+    out = []
+    c = cache(cfg)
+    for r in e1["shapes"]:
+        k = fine_key(cfg, r["shape"])
+        if k is None:
+            continue
+        m = c.get(k)["metrics"]
+        row = {"shape": r["shape"], "fine": {x: m[x] for x in ("tawss", "spi")}}
+        for cell in ("HR", "NR"):
+            cm = (r["cells"].get(cell) or {}).get("metrics")
+            row[cell] = {x: cm[x] for x in ("tawss", "spi")} if cm else None
+        out.append(row)
+    return out
+
+
 # ---- figure 4 -----------------------------------------------------------------------
-def fig_e1_effects(e1: dict[str, Any], out: Path) -> None:
+def fig_e1_effects(e1: dict[str, Any], out: Path, studies: dict[str, Any] | None = None) -> None:
     """Mean |effect| of numerics and of resolution per metric, relative to the
     mean |HR value| over the shapes."""
     fig, ax = plt.subplots(figsize=(9, 4))
@@ -265,12 +388,33 @@ def fig_e1_effects(e1: dict[str, Any], out: Path) -> None:
         rk = "resolution" if eff["resolution"] is not None else "resolution_at_dissipative"
         num.append((eff[nk] or 0) / scale)
         res.append((eff[rk] or 0) / scale)
-    ax.bar(x - 0.18, num, 0.36, color="#1f4e79", label="numerics (low dissipation vs dissipative)")
-    ax.bar(x + 0.18, res, 0.36, color="#c55a11", label="resolution (fine vs coarse)")
+    fixed = e1["mean_abs_effects"]["spi"]["numerics"] is None
+    ax.bar(
+        x - 0.18,
+        num,
+        0.36,
+        color="#1f4e79",
+        label="numerics: low dissipation vs dissipative"
+        + (" (at fine resolution)" if fixed else ""),
+    )
+    ax.bar(
+        x + 0.18,
+        res,
+        0.36,
+        color="#c55a11",
+        label="resolution: fine vs coarse" + (" (with dissipative numerics)" if fixed else ""),
+    )
+    if studies is not None and "runs" in studies:
+        med = studies["runs"]["mesh_medium"]["metrics"]
+        fin = studies["runs"]["mesh_fine"]["metrics"]
+        ref = [abs(med[m] - fin[m]) / abs(fin[m]) if fin[m] else np.nan for m in METRICS]
+        ax.plot(
+            x, ref, "k_", ms=28, mew=2, label="HR mesh to finer mesh (E0 study shape), relative"
+        )
     ax.set_xticks(x, [SHORT[m] for m in METRICS])
     ax.set_ylabel("mean |effect| / mean |HR value|")
     ax.set_yscale("log")
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2)
     ax.set_title(f"E1: two-way effects per metric, averaged over shapes; {SCOPE}", fontsize=9)
     _save(fig, out)
 
@@ -368,7 +512,7 @@ def build_summary(cfg: Config) -> dict[str, Any]:
             "mesh_frequency": "E0 mesh study: dominant frequency, medium to fine",
             "dt_tawss": "E0 time-step study: sac TAWSS",
             "dt_spi": "E0 time-step study: sac SPI",
-            "cycle_tawss": "E0 cycle-to-cycle sac TAWSS (stable pilots)",
+            "cycle_tawss": "E0 cycle-to-cycle sac TAWSS (pilots at the study Re)",
             "mass_balance": "E0 mass balance, worst run",
             "outlet_length": "E0 outlet length: sac metrics",
         }
@@ -376,7 +520,7 @@ def build_summary(cfg: Config) -> dict[str, Any]:
             c = studies["checks"][k]
             gates[nm] = _gate(c["value"], c["target"])
         if "cycle_tawss_spinup_pair" in studies:
-            gates["E0 cycle-to-cycle sac TAWSS (stable pilots)"]["spinup_pair"] = studies[
+            gates["E0 cycle-to-cycle sac TAWSS (pilots at the study Re)"]["spinup_pair"] = studies[
                 "cycle_tawss_spinup_pair"
             ]
     if e2 is not None:
@@ -406,7 +550,26 @@ def build_summary(cfg: Config) -> dict[str, Any]:
         "gates": gates,
     }
     if pil is not None:
-        out["pilots"] = {"threshold": pil["threshold"], "selection": pil["selection"]}
+        out["pilots"] = {
+            "threshold": pil["threshold"],
+            "selection": pil["selection"],
+            "spi": [
+                {"shape": r["spec"]["shape"], "re": r["spec"]["re"], "spi": r["metrics"]["spi"]}
+                for r in pil["records"]
+                if r["status"] == "ok"
+            ],
+            "max_cycle_tawss_change_by_re": cycle_tawss(pil),
+        }
+    if studies is not None:
+        out["e0_studies"] = {
+            "base": studies["base"],
+            "runs": {
+                k: {x: (r.get("metrics") or {}).get(x) for x in ("tawss", "spi", "f_dominant")}
+                | {"status": r["status"], "fallback_of": r.get("fallback_of")}
+                for k, r in studies["runs"].items()
+            },
+        }
+    out["e0_mesh_sensitivity"] = mesh_sensitivity(cfg)
     if e1 is not None:
         out["e1"] = {
             k: e1[k]
@@ -423,6 +586,23 @@ def build_summary(cfg: Config) -> dict[str, Any]:
         }
         out["e1"]["H2"] = {k: v for k, v in e1["H2"].items() if k != "rel_diffs"}
         out["e1"]["n_shapes"] = len(e1["shapes"])
+        out["e1"]["H2"]["rel_diffs"] = e1["H2"]["rel_diffs"]
+        out["e1"]["cells_ok"] = {
+            cell: sum(1 for r in e1["shapes"] if (r["cells"].get(cell) or {}).get("status") == "ok")
+            for cell in CELL_LABELS
+        }
+        out["e1"]["shapes"] = [
+            {
+                "shape": r["shape"],
+                **{
+                    cell: {x: r["cells"][cell]["metrics"][x] for x in METRICS}
+                    for cell in CELL_LABELS
+                    if (r["cells"].get(cell) or {}).get("metrics")
+                },
+            }
+            for r in e1["shapes"]
+        ]
+        out["e1_fine_reference_post_hoc"] = fine_reference(cfg, e1)
     if e2 is not None:
         out["e2"] = {
             m: {
@@ -450,12 +630,16 @@ def make_report(cfg: Config) -> dict[str, Any]:
     p = pp["processed"]
     fig_shapes(cfg, figs / "fig1a_shape_family.png")
     fig_meshes(cfg, figs / "fig1b_meshes.png", tuple(cfg.verification.pilots[1]))
-    e0 = {"stage12": _load(p / "e0" / "stage12.json"), "studies": _load(p / "e0" / "studies.json")}
+    e0 = {
+        "stage12": _load(p / "e0" / "stage12.json"),
+        "pilots": _load(p / "e0" / "pilots.json"),
+        "mesh": mesh_sensitivity(cfg),
+    }
     fig_e0(cfg, e0, figs / "fig2_e0_verification.png")
     e1 = _load(p / "e1" / "summary.json")
     if e1 is not None:
         fig_e1_signals(cfg, e1, figs / "fig3_e1_signals.png")
-        fig_e1_effects(e1, figs / "fig4_e1_effects.png")
+        fig_e1_effects(e1, figs / "fig4_e1_effects.png", _load(p / "e0" / "studies.json"))
     e2 = _load(p / "e2" / "summary.json")
     if e2 is not None:
         fig_e2(cfg, e2, figs / "fig5_e2_sensitivity.png")
