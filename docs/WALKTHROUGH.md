@@ -99,9 +99,27 @@ Each stage is a command (`uv run aiuq <command>`, see the Makefile):
 E2 and E3 were not run for the reported results (`docs/DECISIONS.md`); their
 code is tested and kept for a verified setup.
 
+v2 (`v2.py`; `make v2`) adds three commands. Every v2 run goes through
+`run_budgeted`, which starts a run only while the v2 wall time in
+`data/processed/v2/ledger.json` is below the cap.
+
+- `v2-v1`: the Re_mean 400 reruns of shape A (HR mesh, neck-graded mesh, LUST)
+  with snapshots, mesh quality near the neck, wavelength, Strouhal numbers and
+  the verdict.
+- `v2-mesh`: the Re_mean 550 mesh, time-step and outlet runs with 10 analysed
+  cycles, level differences with z-scores, the level choice, and the upwind
+  sweep and viscosity ladder (`sweep_analysis`, post hoc).
+- `v2-e1`: E1 on the chosen level with standard errors (H1 to H3).
+
 Each writes a JSON summary to `data/processed/<stage>/`.
 
 ## 7. Surrogates and statistics: `src/aiuq/surrogates/`, `src/aiuq/design.py`
+
+v2 statistics are in `src/aiuq/analysis/`: `stats.py` (batch means, differences
+with z-scores, Richardson), `meshq.py` (mesh quality), `fluct.py` (fluctuation
+wavelength) and `metrics.cycle_metrics` (per-cycle metrics);
+`tests/test_v2_analysis.py` and `tests/test_v2_driver.py` check them.
+
 
 Tools serving the hemodynamic question. `gp.py` wraps scikit-learn's Gaussian
 process with box scaling and an optional log transform; `sensitivity.py` calls
@@ -112,9 +130,10 @@ interval widths; `design.py` builds the maximin designs.
 
 ## 8. Report: `src/aiuq/report.py`, `scripts/check_docs.py`
 
-`uv run aiuq report` draws the six figures into `results/figures/` and writes
+`uv run aiuq report` draws the figures into `results/figures/` and writes
 `results/summary.json` (gates and headline numbers) from the processed JSON
-files and the stored run records only. `scripts/results_tables.py` prints the
+files and the stored run records only; `report_v2.py` adds the v2 figures
+(5 to 8) and the `v2` block (v1 gates with v2 values, new checks). `scripts/results_tables.py` prints the
 tables of `docs/RESULTS_SUMMARY.md` from the summary. `scripts/check_docs.py`
 checks that every result number in the
 README and `docs/RESULTS_SUMMARY.md` appears in `results/summary.json`, and

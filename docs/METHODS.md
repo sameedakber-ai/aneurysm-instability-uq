@@ -194,7 +194,65 @@ strategy matters more than the assumed geometric uncertainty for that metric
 and shape. Check: 1 fresh HR run at a perturbed shape per base; at least 5 of
 6 must fall inside the surrogate's 95% interval for TAWSS.
 
-## 7. Reproducibility
+## 7. v2: verification of the HR solution
+
+The v2 plan, rules and budget are in `docs/DECISIONS.md` ("v2 plan"); the
+settings are under `v2:` in `configs/default.yaml`.
+
+**Statistics.** The flows at the study Re are not periodic, so each metric is
+computed per analysed cycle (`analysis/metrics.cycle_metrics`; the mean of the
+per-cycle FKE equals the whole-window FKE). The reported value is the mean over
+cycles with a batch-means standard error, SE = s / sqrt(n), one cycle per batch,
+s the sample standard deviation (`analysis/stats.py`). The lag-1
+autocorrelation of the cycle values is reported; a clearly positive value means
+SE is too small. Two runs differ by d with SE_d = sqrt(SE_1^2 + SE_2^2) and
+z = d / SE_d; |z| > 2 is "resolved". Richardson extrapolation (constant
+refinement ratio 1.3) is used only for monotone, shrinking changes.
+
+**Mesh quality** (`analysis/meshq.py`), per internal edge: non-orthogonality
+(angle between the centroid-to-centroid vector and the edge normal), skewness
+(distance from the edge midpoint to where the centroid line crosses the edge,
+over the centroid distance), size jump (ratio of sqrt(area) of the two cells);
+per cell, aspect ratio (longest over shortest edge). Reported near the neck
+(cells within 0.5 D of a neck corner) and overall.
+
+**Neck-graded mesh** (`neck_graded`): in the unstructured middle block the
+target size grows linearly from 0.3 h_mid at 0.15 D from the neck corners to
+h_mid at 0.6 D, and is h_mid elsewhere.
+
+**Snapshots and wavelength** (`analysis/fluct.py`). After the analysed cycles
+the run continues into one extra cycle and writes the velocity every 2.5 ms
+from t/T = 0.15 to 0.40; the cells within 1.5 D of the neck midpoint are kept.
+The fluctuation is the velocity minus its centred moving average over 40 ms
+(1 / 25 Hz, the SPI cut-off). For a plane wave of wavenumber k with random
+orientation, neighbouring cells at spacing h satisfy
+E[(u_i - u_j)^2] / E[u^2] = 2 (1 - J0(k h)); the measured ratio over all
+neighbour pairs in the region where the r.m.s. fluctuation exceeds 10% of its
+maximum gives k h and the wavelength in cells, 2 pi / (k h). Grid-scale
+(odd-even) content returns about 2.6 cells; known-answer tests recover 8, 12
+and 20 cells within 15%.
+
+**Strouhal number.** St = f w / U_peak with f the dominant sac-probe frequency
+above 25 Hz, w = NR D the neck width and U_peak the bulk inlet velocity at
+peak flow (U_mean times the peak of Q / Q_mean, 2.50).
+
+**Numerical viscosity (post hoc).** First-order upwinding adds a diffusion of
+about |u| h / 2 (h the cell size along the flow); implicit Euler with a fixed
+step adds about |u|^2 dt / 2. Two estimates of nu_num use the sac (mean probe
+speed at the peak-flow phase, median sac cell size) and the parent vessel (bulk
+inlet velocity at peak flow, median parent cell size within 2 D of the neck).
+Reference runs use HR numerics with the viscosity multiplied by 2 to 32 at the
+same U_mean (the inlet Womersley profile uses the same viscosity), so that
+nu_eff / nu = 1 + nu_num / nu maps upwind runs onto an effective Reynolds
+number Re_mean / (nu_eff / nu).
+
+**Verification level.** Per shape, the coarsest level whose difference from
+the next finer level is unresolved or within the v1 tolerance (3% sac TAWSS,
+15% sac SPI), for both metrics; overall, the finer of the choices for shapes A
+and B. Without such a level, the finest level run, stated as not
+mesh-converged.
+
+## 8. Reproducibility
 
 Seeds are fixed in the configuration; versions are pinned in `uv.lock` and
 `docs/DECISIONS.md`. Every CFD run is stored under a content hash of its full
