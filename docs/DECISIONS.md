@@ -256,3 +256,14 @@ further steps, in this order:
 
 Estimated: E0 studies at 550 about 1 h, E1 about 2 h, E2 about 4.8 h, E3
 about 1.2 h.
+
+**Mesh failure in the E0 studies at 550.** The `hr_coarse` mesh of the study
+shape (AR 1.0, SR 1.4, NR 0.8, theta 15 degrees) failed `checkMesh` (one
+inverted cell) in all 4 variants. The runner then repeated the run with the
+fallback convection scheme, whose mesh passed at variant 0 with the same cell
+count: node relocation (`Relocate2D`) is not always reproducible. Two further
+variants without node relocation were added (variants 4 and 5; meshes that
+passed earlier are unchanged). The failed record held no flow data; it was
+deleted from the cache and the Gauss linear run repeated, so the mesh study
+uses one convection scheme. The fallback-scheme run stays in the cache and is
+not used.
