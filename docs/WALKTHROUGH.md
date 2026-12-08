@@ -1,7 +1,9 @@
 # Walkthrough
 
 A guided path through the code, in the order a run happens. Read it with the
-files open. All results are for idealized 2D aneurysm models.
+files open. All results are for idealized 2D aneurysm models. Start with
+`docs/RESULTS_SUMMARY.md` for what was found and `docs/DECISIONS.md` for why
+the study changed course.
 
 ## 1. Configuration: `configs/default.yaml`, `src/aiuq/config.py`
 
@@ -83,15 +85,19 @@ stores records as JSON plus compressed arrays under `data/processed/runs/`.
 
 Each stage is a command (`uv run aiuq <command>`, see the Makefile):
 
-- `womersley`, `pilots`, `studies` (`e0_verify.py`): the channel check, the
-  synthetic SPI check, the Re pilots with the threshold and Re rules, and the
-  convergence studies.
+- `womersley`, `pilots`, `studies`, `diagnostics` (`e0_verify.py`): the
+  channel check, the synthetic SPI check, the Re pilots with the threshold and
+  Re rules (and the post-hoc override in `reynolds.override`), the convergence
+  studies, and the mesh diagnostics at several Re.
 - `e1` (`e1_solver_gap.py`): shape selection, the 2 x 2 runs, the per-shape
   two-way effects and H1 to H3.
 - `e2` (`e2_geometry.py`): designs, HR runs, surrogate gates, Sobol indices,
   mutual information, instability classification.
 - `e3` (`e3_budget.py`): base-shape rule, NR runs, perturbation spread through
   the surrogates, ratios and the fresh HR check.
+
+E2 and E3 were not run for the reported results (`docs/DECISIONS.md`); their
+code is tested and kept for a verified setup.
 
 Each writes a JSON summary to `data/processed/<stage>/`.
 
@@ -108,6 +114,8 @@ interval widths; `design.py` builds the maximin designs.
 
 `uv run aiuq report` draws the six figures into `results/figures/` and writes
 `results/summary.json` (gates and headline numbers) from the processed JSON
-files only. `scripts/check_docs.py` checks that every result number in the
+files and the stored run records only. `scripts/results_tables.py` prints the
+tables of `docs/RESULTS_SUMMARY.md` from the summary. `scripts/check_docs.py`
+checks that every result number in the
 README and `docs/RESULTS_SUMMARY.md` appears in `results/summary.json`, and
 the content rules.

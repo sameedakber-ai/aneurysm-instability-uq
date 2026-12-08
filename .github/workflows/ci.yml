@@ -22,3 +22,5 @@ jobs:
           uv run --frozen ruff format --check .
       - name: Tests (synthetic data, no OpenFOAM)
         run: uv run --frozen pytest
+      - name: Document numbers match results/summary.json
+        run: uv run --frozen python scripts/check_docs.py
