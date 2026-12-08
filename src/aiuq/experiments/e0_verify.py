@@ -328,6 +328,40 @@ def _brief(r: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# ---- diagnostics (partly post hoc; docs/DECISIONS.md) ---------------------------------
+# HR numerics on the three mesh levels for the study shapes, and the fallback
+# low-dissipation scheme in the E1 cross cell (low dissipation, coarse).
+MESH_DIAG = (
+    ((1.6, 2.0, 1.0, 45.0), (325.0, 400.0, 550.0)),
+    ((1.0, 1.4, 0.8, 15.0), (550.0,)),
+)
+LEVELS = ("hr_coarse", "hr", "hr_fine")
+
+
+def diagnostic_specs(cfg: Config) -> list[RunSpec]:
+    specs = [
+        RunSpec(shape, re, mesh_level=None if lv == "hr" else lv)
+        for shape, res in MESH_DIAG
+        for re in res
+        for lv in LEVELS
+    ]
+    specs.append(
+        RunSpec(
+            (1.0, 1.4, 0.8, 15.0),
+            cfg.re,
+            numerics="low_dissipation",
+            resolution="coarse",
+            use_fallback=True,
+        )
+    )
+    return specs
+
+
+def run_diagnostics(cfg: Config) -> list[dict[str, Any]]:
+    recs = run_specs(cfg, diagnostic_specs(cfg), cache(cfg), paths(cfg)["runs"], fallback=False)
+    return [_brief(r) for r in recs]
+
+
 # ---- 4. convergence studies at the selected Re ---------------------------------------
 def study_specs(cfg: Config, base: RunSpec) -> dict[str, RunSpec]:
     v = cfg.verification

@@ -7,12 +7,15 @@ RUN = $(UV) run aiuq
 
 all: cfd report
 
-cfd: e0 e1 e2 e3
+# E2 and E3 are not part of the reported results (docs/DECISIONS.md); their
+# targets are kept for a later, verified setup.
+cfd: e0 e1
 
 e0:
 	$(RUN) womersley
 	$(RUN) pilots
 	$(RUN) studies
+	$(RUN) diagnostics
 
 e1:
 	$(RUN) e1

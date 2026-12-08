@@ -74,8 +74,21 @@ def studies(config: Path = CONFIG) -> None:
 
 
 @app.command()
+def diagnostics(config: Path = CONFIG) -> None:
+    """E0 diagnostics: HR numerics on three mesh levels at several Re, and the
+    fallback scheme in the E1 cross cell (partly post hoc, see DECISIONS)."""
+    from aiuq.experiments import e0_verify as e0
+
+    cfg = _cfg(config)
+    out = e0.run_diagnostics(cfg)
+    write_json(paths(cfg)["processed"] / "e0" / "diagnostics.json", out)
+    for r in out:
+        print(r["spec"]["shape"], r["spec"]["re"], r["spec"]["mesh_level"], r["status"])
+
+
+@app.command()
 def e1(config: Path = CONFIG) -> None:
-    """E1: the 2 x 2 solver-strategy design on 8 shapes."""
+    """E1: the 2 x 2 solver-strategy design (shapes: designs.e1.n_shapes)."""
     from aiuq.experiments import e1_solver_gap as e1m
     from aiuq.experiments.common import cache
     from aiuq.runner import run_specs

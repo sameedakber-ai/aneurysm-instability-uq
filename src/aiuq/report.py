@@ -20,6 +20,7 @@ from aiuq.analysis import spectral
 from aiuq.analysis.metrics import METRIC_LABELS, METRICS
 from aiuq.config import Config
 from aiuq.experiments.common import cache, paths, read_json, write_json
+from aiuq.experiments.e0_verify import LEVELS, MESH_DIAG
 from aiuq.geometry.shapes import ShapeParams, build_geometry, check_shape
 
 SCOPE = "idealized 2D aneurysm models (not patient geometries; no clinical claims)"
@@ -132,15 +133,8 @@ def _msh_polys(path: Path) -> list[np.ndarray]:
 
 
 # ---- figure 2 -----------------------------------------------------------------------
-# E0 mesh-sensitivity runs looked up in the cache (diagnostics, partly post hoc;
-# docs/DECISIONS.md): the study shape at each Re that had a mesh study.
-MESH_DIAG = (
-    ((1.6, 2.0, 1.0, 45.0), (325.0, 400.0, 550.0)),
-    ((1.0, 1.4, 0.8, 15.0), (550.0,)),
-)
-LEVELS = ("hr_coarse", "hr", "hr_fine")
-
-
+# E0 mesh-sensitivity runs (diagnostics, partly post hoc; docs/DECISIONS.md),
+# defined in e0_verify.MESH_DIAG and looked up in the cache.
 def mesh_sensitivity(cfg: Config) -> list[dict[str, Any]]:
     """Sac metrics of the HR runs on the three mesh levels, from the cache."""
     from aiuq.cfd.run import cache_key
