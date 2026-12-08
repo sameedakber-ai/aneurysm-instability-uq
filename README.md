@@ -221,4 +221,19 @@ most; HR runs at Re_mean 550 take about 20 min each).
   thermo-fluid behaviour in a channel with PCM-filled columns. Int J Therm Sci
   191, 108354. doi:10.1016/j.ijthermalsci.2023.108354
 
-<!-- Acknowledgements and tooling note: to be written by the author -->
+## Acknowledgements
+
+This work uses open-source software:
+
+- [OpenFOAM](https://openfoam.org) 12 (OpenFOAM Foundation) for the flow
+  simulations (`foamRun`, `gmshToFoam`, `checkMesh`).
+- [gmsh](https://gmsh.info) 4.15 for meshing, through its Python API.
+- Python 3.11 with [NumPy](https://numpy.org), [SciPy](https://scipy.org),
+  [scikit-learn](https://scikit-learn.org) (Gaussian processes),
+  [SALib](https://salib.readthedocs.io) (Sobol indices),
+  [Matplotlib](https://matplotlib.org) (figures), [Jinja](https://jinja.palletsprojects.com)
+  (case templates), [PyYAML](https://pyyaml.org) and
+  [Typer](https://typer.tiangolo.com).
+- [uv](https://docs.astral.sh/uv/) for the pinned environment,
+  [pytest](https://pytest.org) for tests, [Ruff](https://docs.astral.sh/ruff/)
+  for linting and formatting, and GitHub Actions for continuous integration.

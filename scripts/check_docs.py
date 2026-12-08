@@ -98,9 +98,8 @@ def main() -> int:
             if re.search(pat, text, re.I if pat.startswith(r"\b") else 0):
                 errors.append(f"{doc.name}: forbidden pattern {pat!r}")
     readme = (ROOT / "README.md").read_text()
-    line = "<!-- Acknowledgements and tooling note: to be written by the author -->"
-    if line not in readme:
-        errors.append("README.md: acknowledgements placeholder line missing")
+    if "## Acknowledgements" not in readme:
+        errors.append("README.md: acknowledgements section missing")
     for e in errors:
         print("FAIL", e)
     print("ok" if not errors else f"{len(errors)} problem(s)")
