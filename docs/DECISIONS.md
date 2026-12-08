@@ -267,3 +267,29 @@ passed earlier are unchanged). The failed record held no flow data; it was
 deleted from the cache and the Gauss linear run repeated, so the mesh study
 uses one convection scheme. The fallback-scheme run stays in the cache and is
 not used.
+
+## E0 at Re_mean 550 and the reduced scope
+
+The E0 studies at 550 (pilot AR 1.0, SR 1.4, NR 0.8, theta 15 degrees, the
+highest SPI there) failed every gate except mass balance. The main cause is
+that the HR flow at 550 is not periodic: sac TAWSS changes by 5% to 20% from
+one cycle to the next on the pilots, so with 2 analysed cycles the time-step
+and outlet-length "changes" are mostly cycle-to-cycle variation. SPI on `hr`
+was about 10 times that on `hr_fine`.
+
+Decision (with the user, after E1 had finished and 2 E2 runs had completed):
+E2 and E3 are not run. A Gaussian-process surrogate fitted to metrics that
+change by up to 20% between cycles and are not mesh-converged would not answer
+the geometry question. The deliverable is E0 (the verification result) and E1,
+whose results are labelled unverified. The 2 completed E2 runs stay in the
+cache and are not used.
+
+**E1 cross cell.** The low-dissipation numerics on the NR mesh with the NR time
+step (T / 1000) diverged on all 6 shapes during the inflow ramp (about
+t = 0.07 s, Courant number already about 5 in some cells). A post-hoc test
+with the fallback scheme (`Gauss LUST grad(U)`) on one shape diverged as well.
+The 2 x 2 design therefore has an infeasible cell; numerics and resolution
+effects are reported as fixed-level contrasts: numerics at fine resolution
+(HR against upwind on the HR mesh and time step) and resolution with
+dissipative numerics (upwind on the HR mesh against NR). The infeasibility is
+itself reported: at NR resolution the low-dissipation schemes do not run.
