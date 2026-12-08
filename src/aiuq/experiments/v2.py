@@ -124,6 +124,9 @@ def summarize_run(cfg: Config, rec: dict[str, Any]) -> dict[str, Any]:
         "status": rec.get("status"),
         "error": rec.get("error"),
         "fallback_of": rec.get("fallback_of"),
+        "mass_imbalance_max": rec.get("mass_imbalance_max"),
+        "max_courant": rec.get("max_courant"),
+        "wall_time_s": rec.get("wall_time_s"),
         "stats": run_stats(cfg, rec),
     }
 

@@ -641,5 +641,8 @@ def make_report(cfg: Config) -> dict[str, Any]:
     if e3 is not None:
         fig_e3(cfg, e3, figs / "fig6_e3_budget.png")
     summary = build_summary(cfg)
+    from aiuq.report_v2 import make_v2_report
+
+    summary["v2"] = make_v2_report(cfg, summary, e0["mesh"])
     write_json(pp["results"] / "summary.json", summary)
     return summary

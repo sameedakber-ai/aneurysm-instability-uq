@@ -73,3 +73,34 @@ def test_budget_cap_stops_new_runs(cfg, tmp_path, monkeypatch):
     assert len(calls) == 2
     again = v2.run_budgeted(cfg, specs[:1])  # cached runs are returned, not rerun
     assert again[0]["status"] == "ok" and len(calls) == 2
+
+
+def test_gate_table_v2_values(cfg):
+    from aiuq.analysis import stats
+    from aiuq.report_v2 import gate_table
+
+    a = {m: {"mean": 1.0, "se": 0.01} for m in v2.STAT_METRICS}
+    b = {m: {"mean": 1.02, "se": 0.01} for m in v2.STAT_METRICS}
+    d = {m: stats.difference(a[m], b[m]) for m in v2.STAT_METRICS}
+    v2sum = {
+        "runs": {
+            "A/hr": {
+                "status": "ok",
+                "mass_imbalance_max": 2e-5,
+                "stats": {"cycles": {"tawss": [1.0, 1.1, 1.0]}},
+            },
+        },
+        "shapes": {"A": {"level_differences": {"hr->hr_fine": d}}},
+        "dt": d,
+        "outlet": None,
+    }
+    v1sum = {"gates": {"E0 mesh study: sac TAWSS, medium to fine": {"value": 0.149, "pass": False}}}
+    rows = {(r["gate"], r.get("v2_shape")): r for r in gate_table(cfg, v1sum, v2sum)}
+    r = rows[("E0 mesh study: sac TAWSS, medium to fine", "A")]
+    assert r["v1_value"] == 0.149 and r["v1_pass"] is False
+    assert r["v2"]["value"] == pytest.approx(0.02 / 1.02)
+    assert r["v2_below_target"] and r["v2_unresolved"]  # 2 % < 3 %, z = 1.4
+    cyc = rows[("E0 cycle-to-cycle sac TAWSS (pilots at the study Re)", None)]
+    assert cyc["v2"]["value"] == pytest.approx(0.1)
+    assert rows[("E0 mass balance, worst run", None)]["v2"]["value"] == 2e-5
+    assert rows[("E0 mesh study: sac TAWSS, medium to fine", "B")]["v2"] is None
