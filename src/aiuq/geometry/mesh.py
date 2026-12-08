@@ -97,21 +97,65 @@ def cross_distribution(s: dict[str, float], D: float) -> dict[str, Any]:
 
 
 def write_mesh(
-    geo: Geometry, cfg: Config, level: str, out: Path, attempt: int = 0
+    geo: Geometry,
+    cfg: Config,
+    level: str,
+    out: Path,
+    attempt: int = 0,
+    variant: str | None = None,
 ) -> dict[str, Any]:
     """Mesh ``geo`` at ``level`` and write ``out`` (.msh, format 2.2).
 
-    Returns mesh statistics (number of 2D cells, quads, triangles). Thread safe
-    (calls are serialized).
+    Returns mesh statistics (number of 2D cells, quads, triangles, median cell
+    sizes in the sac and the parent vessel near the neck). ``variant`` names an
+    entry of ``v2.mesh_variants``. Thread safe (calls are serialized).
     """
+    mesh2d, stats = generate_2d(geo, cfg, level, attempt, variant)
+    counts = write_extruded_msh(mesh2d, mesh_settings(cfg, level)["depth"], out)
+    return {
+        **stats,
+        "n_cells": counts["tri"] + counts["quad"],
+        "n_quads": counts["quad"],
+        "n_tris": counts["tri"],
+    }
+
+
+def generate_2d(
+    geo: Geometry, cfg: Config, level: str, attempt: int = 0, variant: str | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The 2D mesh (nodes, cells, labelled edges) and its statistics."""
     with _GMSH_LOCK:
         optimize = str(cfg.mesh.optimize or "") if attempt < 4 else ""
-        return _write_mesh(geo, cfg, level, out, attempt, optimize)
+        mesh2d, stats = _write_mesh(geo, cfg, level, attempt, optimize, variant)
+    return mesh2d, {**stats, **region_sizes(mesh2d, geo, cfg.geometry.D)}
+
+
+def region_sizes(mesh2d: dict[str, Any], geo: Geometry, D: float) -> dict[str, float]:
+    """Median cell size sqrt(area) (m) of the sac cells (beyond the neck chord)
+    and of the parent-vessel cells within 2 D of the neck midpoint."""
+    xy = mesh2d["xy"]
+    pos = {int(t): i for i, t in enumerate(mesh2d["tags"])}
+    polys = [xy[[pos[n] for n in c]] for c in mesh2d["cells"]]
+    cen = np.array([P.mean(axis=0) for P in polys])
+    area = np.array([abs(_shoelace(P)) for P in polys])
+    mid = 0.5 * (np.asarray(geo.neck[0]) + np.asarray(geo.neck[1]))
+    z = (cen - mid) @ np.asarray(geo.ez)
+    near = np.linalg.norm(cen - mid, axis=1) < 2 * D
+    h = np.sqrt(area)
+    return {
+        "h_sac_median": float(np.median(h[z > 0])),
+        "h_parent_median": float(np.median(h[(z < 0) & near])),
+    }
+
+
+def _shoelace(P: np.ndarray) -> float:
+    x, y = P[:, 0], P[:, 1]
+    return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
 
 
 def _write_mesh(
-    geo: Geometry, cfg: Config, level: str, out: Path, attempt: int, optimize: str
-) -> dict[str, Any]:
+    geo: Geometry, cfg: Config, level: str, attempt: int, optimize: str, variant: str | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """``attempt`` selects a deterministic variant used when an earlier attempt
     failed checkMesh: 0 fans at the neck corners, 1 no fans (configured
     algorithm), 2 and 3 the same with the frontal-Delaunay algorithm, 4 and 5
@@ -243,7 +287,21 @@ def _write_mesh(
         f = gmsh.model.mesh.field
         size = f.add("MathEval")  # uniform size over the middle block
         f.setString(size, "F", repr(s["h_mid"]))
-        f.setAsBackgroundMesh(size)
+        if variant is None:
+            f.setAsBackgroundMesh(size)
+        else:  # v2: size graded from the neck corners out to h_mid
+            vc = cfg.v2.mesh_variants[variant]
+            dist = f.add("Distance")
+            f.setNumbers(dist, "PointsList", neck_pts)
+            thr = f.add("Threshold")
+            f.setNumber(thr, "InField", dist)
+            f.setNumber(thr, "SizeMin", float(vc.size_min_factor) * s["h_mid"])
+            f.setNumber(thr, "SizeMax", s["h_mid"])
+            f.setNumber(thr, "DistMin", float(vc.dist_min_D) * D)
+            f.setNumber(thr, "DistMax", float(vc.dist_max_D) * D)
+            mn = f.add("Min")
+            f.setNumbers(mn, "FieldsList", [size, thr])
+            f.setAsBackgroundMesh(mn)
 
         bl = f.add("BoundaryLayer")
         f.setNumbers(bl, "CurvesList", middle_walls)
@@ -276,16 +334,10 @@ def _write_mesh(
         mesh2d = _collect_2d(gmsh, list(surfs.values()), labels)
     finally:
         gmsh.finalize()
-    counts = write_extruded_msh(mesh2d, s["depth"], out)
-    n_tri, n_quad = counts["tri"], counts["quad"]
-    return {
-        "n_cells": n_tri + n_quad,
-        "n_quads": n_quad,
-        "n_tris": n_tri,
-        "level": level,
-        "n_cross": 2 * (n_bl + n_core),
-        "attempt": attempt,
-    }
+    stats = {"level": level, "n_cross": 2 * (n_bl + n_core), "attempt": attempt}
+    if variant is not None:
+        stats["variant"] = variant
+    return mesh2d, stats
 
 
 def _collect_2d(gmsh: Any, surfaces: list[int], labels: dict[int, str]) -> dict[str, Any]:

@@ -23,7 +23,14 @@ import numpy as np
 from aiuq.analysis import cycles, metrics
 from aiuq.cache import ResultCache, hash_payload
 from aiuq.cfd import parse
-from aiuq.cfd.case import SimulationError, bash, case_context, prepare_case, template_hash
+from aiuq.cfd.case import (
+    SimulationError,
+    bash,
+    case_context,
+    geometry_for,
+    prepare_case,
+    template_hash,
+)
 from aiuq.cfd.strategies import RunSpec, strategy_settings
 from aiuq.config import Config
 
@@ -54,6 +61,11 @@ def cache_key(cfg: Config, spec: RunSpec) -> str:
         "probes": cfg.probes.to_dict(),
         "templates": template_hash(),
     }
+    # v2 settings enter the key only for runs that use them (v1 keys unchanged)
+    if spec.snapshots:
+        payload["snapshots"] = cfg.v2.snapshots.to_dict()
+    if spec.mesh_variant:
+        payload["mesh_variant"] = cfg.v2.mesh_variants[spec.mesh_variant].to_dict()
     return hash_payload(payload)
 
 
@@ -75,6 +87,80 @@ def _set_end_time(run_dir: Path, end: float) -> None:
     p.write_text(
         re.sub(r"^endTime\s+[^;]+;", f"endTime         {end!r};", p.read_text(), flags=re.M)
     )
+
+
+def _set_write_interval(run_dir: Path, interval: float) -> None:
+    import re
+
+    p = run_dir / "system" / "controlDict"
+    txt = re.sub(
+        r"^writeInterval\s+[^;]+;", f"writeInterval   {interval!r};", p.read_text(), flags=re.M
+    )
+    p.write_text(txt)
+
+
+def _snapshots(cfg: Config, spec: RunSpec, run_dir: Path, t_cycle0: float) -> dict[str, np.ndarray]:
+    """Velocity snapshots near the neck in part of one extra cycle (v2).
+
+    Runs from the end of the analysed cycles to ``t_start_frac`` of the next
+    cycle without writing, then to ``t_end_frac`` writing every ``interval_s``.
+    Cells whose centre lies within ``radius_D`` diameters of the neck midpoint
+    are kept, with their areas and the internal faces between them. The extra
+    cycle is not used by any metric.
+    """
+    sc = cfg.v2.snapshots
+    T = float(cfg.waveform.period)
+    ta = t_cycle0 + float(sc.t_start_frac) * T
+    tb = t_cycle0 + float(sc.t_end_frac) * T
+    for name, end in (("snap1", ta), ("snap2", tb)):
+        if name == "snap2":
+            _set_write_interval(run_dir, float(sc.interval_s))
+        _set_end_time(run_dir, end)
+        proc = bash(f"foamRun > log.{name} 2>&1", cfg, run_dir, cfg.compute.timeout_s)
+        if proc.returncode != 0:
+            raise SimulationError(f"diverged: exit {proc.returncode} in {name}", run_dir)
+    return _read_snapshots(cfg, spec, run_dir, t_cycle0)
+
+
+def _read_snapshots(
+    cfg: Config, spec: RunSpec, run_dir: Path, t_cycle0: float
+) -> dict[str, np.ndarray]:
+    """Cell centres, areas, neighbour pairs and velocities of the snapshot
+    window written by ``_snapshots`` (cell volumes field ``Vc``, OpenFOAM 12)."""
+    sc = cfg.v2.snapshots
+    T = float(cfg.waveform.period)
+    ta = t_cycle0 + float(sc.t_start_frac) * T
+    tb = t_cycle0 + float(sc.t_end_frac) * T
+    dirs = _time_dirs(run_dir)
+    times = sorted(t for t in dirs if ta - 1e-9 * T <= t <= tb + 1e-9 * T)
+    t_ref = dirs[times[0]].name
+    for fn in ("writeCellCentres", "writeCellVolumes"):
+        proc = bash(f"foamPostProcess -func {fn} -time {t_ref} > log.{fn} 2>&1", cfg, run_dir, 600)
+        if proc.returncode != 0:
+            raise SimulationError(f"{fn} failed", run_dir / f"log.{fn}")
+    d0 = dirs[times[0]]
+    C = parse.parse_internal_field((d0 / "C").read_text())[:, :2]
+    V = parse.parse_internal_field((d0 / "Vc").read_text())
+    pm = run_dir / "constant" / "polyMesh"
+    nb = parse.parse_label_list((pm / "neighbour").read_text())
+    ow = parse.parse_label_list((pm / "owner").read_text())[: len(nb)]
+    geo = geometry_for(cfg, spec)
+    mid = 0.5 * (np.asarray(geo.neck[0]) + np.asarray(geo.neck[1]))
+    sel = np.linalg.norm(C - mid, axis=1) < float(sc.radius_D) * cfg.geometry.D
+    idx = -np.ones(len(C), dtype=np.int64)
+    idx[sel] = np.arange(int(sel.sum()))
+    keep = sel[ow] & sel[nb]
+    pairs = np.column_stack([idx[ow[keep]], idx[nb[keep]]]).astype(np.int32)
+    U = np.stack(
+        [parse.parse_internal_field((dirs[t] / "U").read_text())[sel, :2] for t in times]
+    ).astype(np.float32)
+    return {
+        "snap_t": np.asarray(times) - t_cycle0,
+        "snap_xy": C[sel],
+        "snap_area": V[sel] / cfg.geometry.depth,
+        "snap_u": U,
+        "snap_pairs": pairs,
+    }
 
 
 def _read_merged(pp: Path, fo: str, name: str, parser: Any) -> tuple[np.ndarray, np.ndarray]:
@@ -122,7 +208,8 @@ def _advance_and_process(
     cfg: Config, spec: RunSpec, run_dir: Path, record: dict[str, Any]
 ) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
     T = float(cfg.waveform.period)
-    n_spin, n_an = int(cfg.protocol.spinup_cycles), int(cfg.protocol.analysed_cycles)
+    n_spin = int(cfg.protocol.spinup_cycles)
+    n_an = int(spec.analysed_cycles or cfg.protocol.analysed_cycles)
     n_tot = n_spin + n_an
     rho = cfg.fluid.rho
     sac_mag, sac_vec, ref_mag = [], [], []
@@ -162,6 +249,8 @@ def _advance_and_process(
             if 0.0 < t < latest - 1e-9 * T:
                 shutil.rmtree(p)
 
+    snap = _snapshots(cfg, spec, run_dir, n_tot * T) if spec.snapshots else {}
+
     pm = run_dir / "constant" / "polyMesh"
     bnd = parse.parse_boundary((pm / "boundary").read_text())
     pts = parse.parse_points((pm / "points").read_text())
@@ -187,7 +276,7 @@ def _advance_and_process(
     sac_t = cycles.resample_uniform(ts, rho * sw[:, 0], 0.0, t1, fs).astype(np.float32)
     ref_t = cycles.resample_uniform(tr, rho * rw[:, 0], 0.0, t1, fs).astype(np.float32)
     qo_i = np.interp(ti, to, qo[:, 0])
-    an = ti > t0
+    an = (ti > t0) & (ti <= t1 + 1e-9 * T)
     q_mean = float(np.mean(np.abs(qi[an, 0])))
     imbalance = float(np.max(np.abs(qi[an, 0] + qo_i[an])) / q_mean)
     cyc_imb = float(
@@ -206,6 +295,7 @@ def _advance_and_process(
         "sac_len": geo["sac"][1],
         "ref_len": geo["parent_ref"][1],
         "meta": np.array([fs, T, n_spin, n_an, cfg.u_mean(spec.re)], dtype=np.float64),
+        **snap,
     }
     diag = {
         "cycles": cyc_stats,
@@ -258,3 +348,23 @@ def _cleanup(run_dir: Path) -> None:
 def write_summary(path: Path, obj: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=1, sort_keys=True))
+
+
+def cycle_metrics_from_series(cfg: Config, s: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Per-analysed-cycle sac metrics of a run from its stored series (v2)."""
+    fs, T, n_spin, n_an, u_mean = (float(v) for v in s["meta"])
+    n_spin, n_an = int(n_spin), int(n_an)
+    a = slice(n_spin, n_spin + n_an)
+    return metrics.cycle_metrics(
+        s["sac_mag"][a],
+        s["sac_vec"][a],
+        s["sac_len"],
+        s["ref_mag"][a],
+        s["ref_len"],
+        s["u_probes"].astype(np.float64),
+        fs,
+        round(fs * T),
+        cfg.metrics.spi_cutoff_hz,
+        u_mean,
+        cfg.metrics.lsa_threshold,
+    )

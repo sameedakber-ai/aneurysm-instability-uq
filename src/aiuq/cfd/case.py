@@ -101,7 +101,7 @@ def case_context(cfg: Config, spec: RunSpec) -> dict[str, Any]:
         "U_tolerance": pc.U_tolerance,
         "n_correctors": pc.n_correctors,
         "n_non_orth": pc.n_non_orth,
-        "nu": cfg.nu,
+        "nu": cfg.nu * spec.nu_factor,
         "period": T,
         "u_mean": cfg.u_mean(spec.re),
         "t_ramp": float(cfg.protocol.ramp_time),
@@ -187,7 +187,9 @@ def prepare_case(cfg: Config, spec: RunSpec, run_dir: Path, dyncode: Path | None
     geo = geometry_for(cfg, spec)
     for attempt in range(MESH_ATTEMPTS):
         try:
-            stats = write_mesh(geo, cfg, ctx["mesh_level"], run_dir / "mesh.msh", attempt)
+            stats = write_mesh(
+                geo, cfg, ctx["mesh_level"], run_dir / "mesh.msh", attempt, spec.mesh_variant
+            )
         except Exception as exc:  # gmsh raises a bare Exception on meshing failure
             (run_dir / f"log.gmsh{attempt}").write_text(str(exc))
             continue

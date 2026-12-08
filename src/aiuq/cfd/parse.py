@@ -133,3 +133,15 @@ def parse_internal_field(text: str) -> np.ndarray:
     nums = np.array(re.findall(_NUM, m.group(3)), dtype=float)
     n = int(m.group(2))
     return nums.reshape(n, 3) if m.group(1) == "vector" else nums.reshape(n)
+
+
+def parse_label_list(text: str) -> np.ndarray:
+    """An OpenFOAM labelList file (e.g. polyMesh owner or neighbour)."""
+    body = _foam_list(text)
+    m = re.search(r"^\s*(\d+)\s*\(", body, re.M)
+    if m is None:
+        raise ValueError("no labelList")
+    n = int(m.group(1))
+    start = body.index("(", m.start())
+    nums = np.array(re.findall(r"-?\d+", body[start : body.index(")", start)]), dtype=np.int64)
+    return nums[:n]
