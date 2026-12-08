@@ -28,7 +28,7 @@ from aiuq.config import Config
 from aiuq.geometry.shapes import Arc, Geometry, Line, Polyline
 
 WALL_LABELS = ("wall", "parent_ref", "sac")
-MESH_ATTEMPTS = 4  # variants tried before a shape is reported as failing to mesh
+MESH_ATTEMPTS = 6  # variants tried before a shape is reported as failing to mesh
 _GMSH_LOCK = threading.Lock()  # gmsh is a process-wide singleton
 
 
@@ -105,7 +105,8 @@ def write_mesh(
     (calls are serialized).
     """
     with _GMSH_LOCK:
-        return _write_mesh(geo, cfg, level, out, attempt, str(cfg.mesh.optimize or ""))
+        optimize = str(cfg.mesh.optimize or "") if attempt < 4 else ""
+        return _write_mesh(geo, cfg, level, out, attempt, optimize)
 
 
 def _write_mesh(
@@ -113,7 +114,8 @@ def _write_mesh(
 ) -> dict[str, Any]:
     """``attempt`` selects a deterministic variant used when an earlier attempt
     failed checkMesh: 0 fans at the neck corners, 1 no fans (configured
-    algorithm), 2 and 3 the same with the frontal-Delaunay algorithm."""
+    algorithm), 2 and 3 the same with the frontal-Delaunay algorithm, 4 and 5
+    as 0 and 1 without node relocation (``write_mesh``)."""
     import gmsh  # imported here: tests of the pure geometry do not need the gmsh library
 
     s = mesh_settings(cfg, level)
@@ -257,7 +259,7 @@ def _write_mesh(
         gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
         gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
         mo = cfg.mesh
-        algorithm = int(mo.algorithm) if attempt < 2 else 6
+        algorithm = 6 if attempt in (2, 3) else int(mo.algorithm)
         gmsh.option.setNumber("Mesh.Algorithm", algorithm)
         gmsh.option.setNumber("Mesh.RecombinationAlgorithm", 1)  # blossom
         gmsh.option.setNumber("Mesh.RecombineAll", int(bool(mo.recombine)))

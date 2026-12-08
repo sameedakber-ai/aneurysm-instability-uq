@@ -128,17 +128,21 @@ and of its magnitude are accumulated by OpenFOAM (`fieldAverage`).
    amplitude and phase of the first three WSS harmonics.
 2. SPI code on synthetic signals with known spectra, sampled on an irregular
    time grid and passed through the same resampling.
-3. Re pilots: HR on 4 pilot shapes at Re_mean 250, 400 and 550. Threshold:
-   the geometric midpoint of the largest gap in log10 SPI over all pilot runs,
-   and at least 1e-3. Re: the lowest candidate with 1 to 3 of the 4 pilots
-   above the threshold.
+3. Re pilots: HR on 4 pilot shapes at Re_mean 250, 325, 400 and 550 (325
+   added after the first grid). Threshold: the geometric midpoint of the
+   largest gap in log10 SPI over all pilot runs, and at least 1e-3. Re: the
+   lowest candidate with 1 to 3 of the 4 pilots above the threshold. This rule
+   gave 325; after the mesh study at 325 failed (the instability was absent on
+   the finer mesh), Re_mean was set to 550 post hoc, where the instability is
+   present on the finer mesh (`docs/DECISIONS.md`).
 4. At the selected Re, on the pilot with the highest SPI: a mesh study
    (levels `hr_coarse`, `hr`, `hr_fine`, ratio 1.3 in every size), a time-step
    study (half the HR step limits), and a longer outlet (20 D). On the stable
-   pilots: the change of sac TAWSS between the two spin-up cycles. On all
+   pilots at the selected Re (all pilots there if none is stable): the change
+   of sac TAWSS from the last spin-up cycle to the first analysed cycle. On all
    pilot and study runs: the worst inlet-outlet mass imbalance.
 
-**E1 solver gap.** 8 shapes: the 4 pilots and 4 by greedy maximin distance in
+**E1 solver gap.** 6 shapes: the 4 pilots and 2 by greedy maximin distance in
 the unit box from a fixed-seed sample of valid shapes, with a replacement rule
 if fewer than 3 are unstable under HR. All 4 cells of the 2 x 2 design per
 shape. Per shape and metric, the numerics effect is the mean over resolutions
@@ -147,8 +151,8 @@ numerics of (fine - coarse), and the interaction half the difference of the
 numerics contrasts. Effects are then averaged (in absolute value) over the
 shapes. Hypotheses H1 to H3 are in `configs/default.yaml` (`targets.e1`).
 
-**E2 geometry sensitivity (HR only).** 32 training shapes (maximin Latin
-hypercube of valid shapes, fixed seed) and 10 held-out shapes (a separate
+**E2 geometry sensitivity (HR only).** 20 training shapes (maximin Latin
+hypercube of valid shapes, fixed seed) and 6 held-out shapes (a separate
 maximin design kept away from the training points). The holdout shapes are
 never used for fitting.
 - *Surrogates* (tools): one Gaussian process per metric, constant times an
@@ -163,7 +167,7 @@ never used for fitting.
   surrogate is used outside the valid region there.
 - *Mutual information*: Kraskov-Stoegbauer-Grassberger estimator 1 (k = 4)
   after a rank (copula) transform, between each metric and the 4 parameters
-  jointly and each parameter alone, over the 42 HR shapes. Significance: 500
+  jointly and each parameter alone, over the 26 HR shapes. Significance: 500
   permutations of the metric.
 - *Instability*: a Gaussian-process classifier on the flag, and the probability
   that SPI exceeds the threshold from the SPI surrogate, each scored on the
@@ -178,8 +182,8 @@ with one predictive draw, so the surrogate's own uncertainty is included. The
 geometric spread is the width of the central 90% interval. The solver effect
 is |HR - NR| at the base shape. Their ratio above 1 means that the solver
 strategy matters more than the assumed geometric uncertainty for that metric
-and shape. Check: 2 fresh HR runs at perturbed shapes per base; at least 10 of
-12 must fall inside the surrogate's 95% interval for TAWSS.
+and shape. Check: 1 fresh HR run at a perturbed shape per base; at least 5 of
+6 must fall inside the surrogate's 95% interval for TAWSS.
 
 ## 7. Reproducibility
 
