@@ -19,11 +19,5 @@ cases/_build/
 *Zone.Identifier
 *:mshield
 
-# Brief used to set up the project (kept out of the repository)
-BRIEF.md
-
-# Local agent instructions (kept out of the repository)
-CLAUDE.md
-
 # Run logs
 results/logs*

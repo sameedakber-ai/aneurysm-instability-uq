@@ -16,8 +16,6 @@ from it, is listed here with the reason. Entries are in the order they were made
   jobs ran on it during the campaign, so wall times include that contention.
 - **Git and GitHub.** Commits use the author's configured git identity. The
   repository is created private under the authenticated GitHub account.
-- **Agent rules file.** The local `CLAUDE.md` holds working rules and is not
-  tracked, following the author's earlier repositories.
 - **Versions.** Python 3.11 managed by uv 0.12.3 (lock file committed);
   OpenFOAM 12 (openfoam.org, build 12-86e126a7bc4d) at `/opt/openfoam12`;
   gmsh 4.15.2 from the Python wheel (the system gmsh 4.12.1 is not used).
