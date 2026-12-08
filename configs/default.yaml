@@ -65,6 +65,8 @@ mesh:
     hr_coarse: {h_mid: 0.2366, h_straight: 0.507, bl_first: 0.0423, bl_ratio: 1.2, bl_layers: 3}
     hr:        {h_mid: 0.182, h_straight: 0.390, bl_first: 0.0325, bl_ratio: 1.2, bl_layers: 3}
     hr_fine:   {h_mid: 0.140, h_straight: 0.300, bl_first: 0.0250, bl_ratio: 1.2, bl_layers: 3}
+    # v2: 1.3 times finer than hr_fine in every size
+    hr_finer:  {h_mid: 0.1077, h_straight: 0.2308, bl_first: 0.01923, bl_ratio: 1.2, bl_layers: 3}
   inlet_block_stretch: 1.0   # streamwise cell size far upstream in the inlet block / h_straight
   outlet_block_stretch: 3.0  # streamwise size at the outlet / h_straight (grows from h_mid)
   algorithm: 5               # gmsh 2D algorithm of the middle block (5: Delaunay)
@@ -207,3 +209,31 @@ sobol:
 information:
   k: 4
   n_permutations: 500
+
+# ---- v2: verification of the HR solution and E1 on the verified level ---------------
+# (plan and statistics: docs/DECISIONS.md, "v2 plan"). These settings enter the
+# cache key only for runs that use them.
+v2:
+  shape_a: [1.6, 2.0, 1.0, 45.0]
+  shape_b: [1.0, 1.4, 0.8, 15.0]
+  re_v1: 400.0                 # V1 artifact diagnosis
+  v1_analysed_cycles: 4
+  v2_analysed_cycles: 10       # V2 mesh, time-step and outlet study (not fewer than 6)
+  v3_analysed_cycles: 6        # V3 HR-numerics runs
+  outlet_long_D: 25.0
+  dt_factor_half_co: 2.0       # Courant 0.5 -> 0.25
+  z_resolved: 2.0              # a difference is resolved when |d| > 2 standard errors
+  budget_wall_h: 24.0          # CFD wall time cap (two runs in parallel)
+  viscosity_ladder: [2.0, 4.0, 8.0, 16.0, 32.0]   # nu / nu_blood for HR-numerics references
+  sweep_levels: [nr, hr_coarse, hr, hr_fine]   # upwind with the HR time step
+  collapse_tol: 0.20     # upwind TAWSS within this of the viscosity ladder: collapse (post hoc)
+  snapshots:
+    t_start_frac: 0.15         # window in the extra cycle, fractions of T
+    t_end_frac: 0.40
+    interval_s: 0.0025
+    radius_D: 1.5              # cells within this distance of the neck midpoint
+  mesh_variants:
+    neck_graded:               # size grows from the neck corners to h_mid
+      size_min_factor: 0.3     # of h_mid, about the last boundary-layer cell grown once
+      dist_min_D: 0.15
+      dist_max_D: 0.6           # grading only near the neck (growth about 1.3 per cell)

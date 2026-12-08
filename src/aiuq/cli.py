@@ -149,6 +149,43 @@ def e3(config: Path = CONFIG) -> None:
     print(out["summary"], "fresh inside 95%:", out["fresh_check"]["n_inside_95"])
 
 
+@app.command("v2-v1")
+def v2_v1(config: Path = CONFIG) -> None:
+    """v2 V1: the moderate-Re fluctuations on shape A (mesh quality, wavelength,
+    frequency, neck-graded mesh and LUST reruns)."""
+    from aiuq.experiments import v2
+
+    cfg = _cfg(config)
+    out = v2.run_v1(cfg)
+    write_json(paths(cfg)["processed"] / "v2" / "v1.json", out)
+    print("V1 verdict:", out["verdict"], "grading in V2:", out["use_neck_grading_in_v2"])
+
+
+@app.command("v2-mesh")
+def v2_mesh(config: Path = CONFIG) -> None:
+    """v2 V2: mesh, time-step and outlet study at Re_mean 550 with batch-means
+    standard errors, plus the upwind sweep and viscosity reference runs."""
+    from aiuq.experiments import v2
+
+    cfg = _cfg(config)
+    out = v2.run_v2(cfg)
+    write_json(paths(cfg)["processed"] / "v2" / "v2.json", out)
+    write_json(paths(cfg)["processed"] / "v2" / "viscosity.json", v2.sweep_analysis(cfg))
+    print("verification level:", out["verification_level"], "converged:", out["mesh_converged"])
+
+
+@app.command("v2-e1")
+def v2_e1(config: Path = CONFIG, n_shapes: int = 0) -> None:
+    """v2 V3: E1 restated on the verification level (n_shapes 0 = all six)."""
+    from aiuq.experiments import v2
+
+    cfg = _cfg(config)
+    out = v2.run_v3(cfg, n_shapes or None)
+    write_json(paths(cfg)["processed"] / "v2" / "v3.json", out)
+    write_json(paths(cfg)["processed"] / "v2" / "viscosity.json", v2.sweep_analysis(cfg))
+    print("H1", out["H1"], "H2", out["H2"]["supported"], "H3", out["H3"])
+
+
 @app.command()
 def report(config: Path = CONFIG) -> None:
     """Figures and results/summary.json from the processed data (no CFD)."""
