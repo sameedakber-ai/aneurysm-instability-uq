@@ -49,8 +49,9 @@ waveform:
 
 reynolds:
   candidates: [250.0, 325.0, 400.0, 550.0]   # Re_mean = rho U_mean D / mu; 325 added in E0 (DECISIONS)
-  frozen: null                         # set by the E0 selection rule, then frozen
-  threshold: null                      # instability flag: sac SPI above this (E0 rule, frozen)
+  override: 550.0                      # post hoc, after the E0 mesh study (DECISIONS); the rule gave 325
+  frozen: 550.0                        # frozen after E0 (commit in DECISIONS)
+  threshold: 0.001                     # instability flag: sac SPI above this (E0 rule, frozen)
 
 mesh:
   # Generator sizes, fractions of D. gmsh meshes with these sizes, then every
@@ -138,7 +139,7 @@ verification:
   outlet_length_alt_D: 20.0
 
 targets:
-  frozen: false
+  frozen: true
   e0:
     womersley_velocity_l2: 0.02
     womersley_wss_amplitude: 0.03
@@ -164,23 +165,23 @@ targets:
     coverage_high: 1.00
     coverage_level: 0.90
   e3:
-    inside_95_min: 10
+    inside_95_min: 5       # of 6 fresh runs (downscaled from 10 of 12)
 
 designs:
   e1:
-    n_shapes: 8
+    n_shapes: 6            # downscaled from 8 (brief step 4)
     min_unstable: 3
     n_candidates: 2000
   e2:
-    n_train: 32
-    n_holdout: 10
+    n_train: 20            # downscaled from 40 (DECISIONS)
+    n_holdout: 6           # downscaled from 10 (DECISIONS)
     n_lhs_restarts: 200
   e3:
     n_base: 6
     n_samples: 2000
     sd_rel: 0.05           # sd of AR, SR, NR perturbation, fraction of the value (assumption)
     sd_theta_deg: 3.0      # assumption
-    n_fresh: 2
+    n_fresh: 1             # downscaled from 2 (DECISIONS)
 
 surrogates:
   # per metric: fit log(y + floor) (positive metrics) or y; floors avoid log(0)

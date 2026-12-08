@@ -214,3 +214,45 @@ degrees: 0.070).
   repeated there; the campaign is downscaled to fit the remaining budget.
 - Otherwise the campaign (E1 to E3) is not run, and the E0 result is reported
   as the finding.
+
+Result: on `hr_fine` at Re_mean 550, sac SPI was 1.3e-2 (AR 1.0, SR 1.4,
+NR 0.8, theta 15 degrees; 0.121 on `hr`) and 3.2e-2 (AR 1.6, SR 2.0, NR 1.0,
+theta 45 degrees; 0.070 on `hr`). Both are above the threshold, so by the rule
+stated above Re_mean is set to 550 (`reynolds.override`; the pre-registered
+rule gave 325). The instability is present on the finer mesh at 550, but its
+magnitude is not mesh-converged on `hr`: SPI on `hr` is 2 to 10 times that on
+`hr_fine` for these shapes, and the dominant frequency differs. All SPI and
+fluctuating kinetic energy values from HR runs are therefore reported as
+resolution-dependent, and the HR instability flag as the more robust quantity.
+The E0 studies are repeated at 550 on the pilot with the highest SPI there.
+
+**Cycle check at 550.** All 4 pilots are unstable at 550, so the cycle-to-cycle
+TAWSS check uses all pilots at the selected Re when none is stable (the flows
+are phase-locked: consecutive analysed cycles agree to within the stored
+precision).
+
+## Freeze
+
+Targets, hypotheses, Re_mean = 550 and the instability threshold SPI = 1e-3
+are frozen in `configs/default.yaml` (`targets.frozen: true`) by the commit
+recorded below, before any E1 run.
+
+## Budget and downscaling (continued)
+
+Wall time used before E1: about 12.5 h of active time (the machine was
+suspended for about 7.5 h overnight, and about 2.7 h passed idle after the Re
+325 pilots because a wait loop matched its own command line; neither used
+CPU). HR at Re_mean 550 takes 1,160 to 1,580 s per run with two runs in
+parallel, about 2 times the cost at 250. Remaining budget about 11.5 h, so
+further steps, in this order:
+
+4. **E1 from 8 to 6 shapes** (brief step 4): the 4 pilots and 2 by maximin.
+5. **E2 from 32 to 20 training shapes and 10 to 6 holdout shapes** (beyond the
+   brief's list). Surrogate and Sobol results rest on a thin design and are
+   reported with that caveat.
+6. **E3 fresh HR check from 2 to 1 run per base** (6 runs); the gate becomes at
+   least 5 of 6 inside the 95% interval (the same fraction as 10 of 12,
+   rounded up).
+
+Estimated: E0 studies at 550 about 1 h, E1 about 2 h, E2 about 4.8 h, E3
+about 1.2 h.

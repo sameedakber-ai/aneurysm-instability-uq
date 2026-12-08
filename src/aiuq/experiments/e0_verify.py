@@ -299,6 +299,14 @@ def run_pilots(cfg: Config) -> dict[str, Any]:
     spis = [r["metrics"]["spi"] for r in recs if r["status"] == "ok"]
     thr = instability_threshold(spis)
     sel = select_re(cfg, recs, thr)
+    override = cfg.reynolds.get("override")
+    if override is not None:  # post hoc, after the E0 mesh study (DECISIONS)
+        sel = {
+            **sel,
+            "rule_selection": sel["re"],
+            "re": float(override),
+            "rule": "post-hoc override after the E0 mesh study (docs/DECISIONS.md)",
+        }
     return {"records": [_brief(r) for r in recs], "threshold": thr, "selection": sel}
 
 
@@ -382,12 +390,17 @@ def run_studies(cfg: Config, pilots: dict[str, Any]) -> dict[str, Any]:
     # gate: last spin-up cycle against the first analysed cycle; the brief's
     # literal pair (the two spin-up cycles) is reported too: the first cycle
     # holds the start-up ramp (see DECISIONS)
+    # if no pilot is stable at the selected Re, all pilots there are used (DECISIONS)
+    at_re = [
+        r for r in pilots["records"] if r["status"] == "ok" and math.isclose(r["spec"]["re"], re)
+    ]
+    stable = [r for r in at_re if r["metrics"]["spi"] <= thr]
+    out["cycle_tawss_runs"] = "stable pilots" if stable else "all pilots (none stable)"
     cyc, cyc_lit = [], []
-    for r in pilots["records"]:
-        if r["status"] == "ok" and math.isclose(r["spec"]["re"], re) and r["metrics"]["spi"] <= thr:
-            c = r["sac_cycle_tawss_pa"]
-            cyc.append(rel(c[n_spin], c[n_spin - 1]))
-            cyc_lit.append(rel(c[n_spin - 1], c[n_spin - 2]))
+    for r in stable or at_re:
+        c = r["sac_cycle_tawss_pa"]
+        cyc.append(rel(c[n_spin], c[n_spin - 1]))
+        cyc_lit.append(rel(c[n_spin - 1], c[n_spin - 2]))
     chk["cycle_tawss"] = (max(cyc) if cyc else float("nan"), t.cycle_tawss)
     out["cycle_tawss_spinup_pair"] = max(cyc_lit) if cyc_lit else None
     mass = [r["mass_imbalance_max"] for r in pilots["records"] if r["status"] == "ok"]
