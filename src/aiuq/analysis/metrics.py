@@ -64,3 +64,47 @@ def flow_metrics(
         "fke_m2s2": float(fke_p.mean()),
         "f_dominant": spectral.dominant_frequency(speed, fs, f_cut),
     }
+
+
+def cycle_metrics(
+    sac_mag: np.ndarray,
+    sac_vec: np.ndarray,
+    sac_len: np.ndarray,
+    ref_mag: np.ndarray,
+    ref_len: np.ndarray,
+    u: np.ndarray,
+    fs: float,
+    n_per_cycle: int,
+    f_cut: float,
+    u_mean: float,
+    lsa_threshold: float,
+) -> dict[str, np.ndarray]:
+    """Every sac metric per analysed cycle (v2), arrays of length n_cycles.
+
+    Wall arrays hold the analysed cycles only (n_cyc, ...); u is
+    (n_cyc * n_per_cycle, n_probes, 2) m/s. SPI and the dominant frequency use
+    the spectrum of one cycle (1/T resolution). FKE per cycle is the mean of
+    |u - phase average|^2 / 2 within that cycle, with the factor N / (N - 1)
+    for N cycles, so the mean over cycles equals ``flow_metrics``'s FKE.
+    """
+    n_cyc = sac_mag.shape[0]
+    out: dict[str, list[float]] = {m: [] for m in (*METRICS, "f_dominant")}
+    _, up = cycles.phase_average(u, n_per_cycle)
+    k = 0.5 * (up**2).sum(axis=-1).mean(axis=(1, 2)) * n_cyc / max(n_cyc - 1, 1)
+    for c in range(n_cyc):
+        w = wall_metrics(
+            sac_mag[c : c + 1],
+            sac_vec[c : c + 1],
+            sac_len,
+            ref_mag[c : c + 1],
+            ref_len,
+            lsa_threshold,
+        )
+        for m in ("tawss", "osi", "lsa", "max_wss"):
+            out[m].append(w[m])
+        seg = u[c * n_per_cycle : (c + 1) * n_per_cycle]
+        speed = np.linalg.norm(seg, axis=-1).T
+        out["spi"].append(float(spectral.spi(speed, fs, f_cut).mean()))
+        out["f_dominant"].append(spectral.dominant_frequency(speed, fs, f_cut))
+        out["fke"].append(float(k[c]) / u_mean**2)
+    return {m: np.asarray(v) for m, v in out.items()}
