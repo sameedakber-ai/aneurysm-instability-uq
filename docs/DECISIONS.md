@@ -454,3 +454,13 @@ non-orthogonality (54 deg) than the HR mesh. gmsh is not deterministic: two
 generations of the coarse mesh gave 36 and 40 deg. Mesh quality alone does not
 explain which meshes show the fluctuations at Re_mean 400 (HR and graded yes,
 fine no).
+
+**V2 interruption.** The V2 driver was started inside the agent's shell
+session and was stopped with it on 2026-12-08 at 14:20, after one run had
+finished (shape A, fine mesh). Two runs were lost partway: shape A on the
+finer mesh (cycle 6 of 12, 2.8 h of run time) and shape A on the HR mesh
+(cycle 8 of 12, 0.65 h). Their run time, taken from the file times of their
+logs, is entered in the ledger as `interrupted/<key>` and counts against the
+budget (1.7 h of wall time). The driver was restarted on 2026-12-09 in its own
+session (`setsid`); the lost runs start again from the beginning, and the
+finished run is reused from the cache.
